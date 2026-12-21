@@ -79,15 +79,31 @@ assuming a documented command works.
 
 ## Waiting for CI
 
-Never `sleep` and re-check. Use a blocking command:
+**The blocking command is the notification.** Run it in the **background** and the completion arrives
+as a message carrying the exit code — so start it, do other work, and do not look at it again.
 
 ```bash
 gh run watch <id> --exit-status        # blocks; non-zero if the run failed
-gh pr checks <n> --watch --fail-fast   # blocks until every check finishes
+gh pr checks <n> --watch               # blocks until every check finishes, printing each one
 ```
 
-`gh pr checks` can report the **previous** commit's suites after a bot push — query the head commit's
-check-runs when a result looks surprising.
+**Never `sleep` and snapshot a log.** That is polling with extra steps, and it reads a half-written
+file as if it were a result. The same applies to a container health check or a long build: background
+the blocking command, not a loop.
+
+Two outputs that look like failures and are not:
+
+- **`no checks reported on the branch`** — the `pull_request` runs take a few seconds to register, so
+  this right after `gh pr create` is too early, not red. Wait for the run to exist:
+  `gh run list --branch <branch> --limit 3`.
+- **`gh pr checks` reporting the previous commit's suites** after a bot push. Query the head commit
+  instead — branch protection uses these, and it decides the merge:
+
+```bash
+sha=$(gh pr view <n> --json headRefOid --jq .headRefOid)
+gh api "repos/bhundven/pi-rag/commits/$sha/check-runs" \
+  --jq '.check_runs[] | "\(.name): \(.status)/\(.conclusion)"'
+```
 
 ## Releases
 
