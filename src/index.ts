@@ -24,3 +24,12 @@ export {
   type ResolvedConfig,
   type ValueType,
 } from "./config/index.js";
+
+export {
+  chunk,
+  chunkOptionsFrom,
+  contentKind,
+  type Chunk,
+  type ChunkOptions,
+  type ContentKind,
+} from "./chunk/index.js";
