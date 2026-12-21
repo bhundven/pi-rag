@@ -38,33 +38,49 @@ jobs:
       - name: lint (md)
         run: npm run lint:md
 
+      # No `|| echo`: shellcheck exits non-zero on a finding, so a fallback would
+      # make the step unable to fail. Guard the glob instead.
       - name: lint (sh)
-        run: shellcheck test/e2e/*.sh scripts/*.sh 2>/dev/null || echo "no shell scripts yet"
+        run: |
+          shopt -s nullglob
+          files=(test/e2e/*.sh scripts/*.sh)
+          if [ ${#files[@]} -eq 0 ]; then echo "no shell scripts yet"; exit 0; fi
+          shellcheck "${files[@]}"
+
+      - name: install linters
+        env:
+          HADOLINT_VERSION: 2.15.1
+          ACTIONLINT_VERSION: 1.7.12
+        run: |
+          curl -sSL "https://github.com/hadolint/hadolint/releases/download/v${HADOLINT_VERSION}/hadolint-linux-x86_64" \
+            -o /tmp/hadolint && chmod +x /tmp/hadolint && sudo install /tmp/hadolint /usr/local/bin/hadolint
+          go install "github.com/rhysd/actionlint/cmd/actionlint@v${ACTIONLINT_VERSION}"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          pip install --quiet yamllint
+          hadolint --version && actionlint --version && yamllint --version
 
       - name: lint (docker)
-        run: |
-          if command -v hadolint >/dev/null; then
-            hadolint Dockerfile* test/e2e/Dockerfile*
-          else
-            echo "hadolint not installed; skipping"
-          fi
+        run: hadolint Dockerfile* test/e2e/Dockerfile*
 
       - name: lint (workflows)
-        run: |
-          curl -sSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash \
-            | bash
-          ./actionlint -color
+        run: actionlint -color
 
       - name: lint (yaml)
-        run: |
-          pip install --quiet yamllint
-          yamllint .github/
+        run: yamllint .github/
 
       - name: format
         run: npm run format
 
       - name: unit
         run: npm test
+
+      # In the local gate but was missing here, so CI could pass while the
+      # package did not build. Both run from `npm run check` locally.
+      - name: build
+        run: npm run build
+
+      - name: package contents
+        run: npm run package:verify
 
       # The pi harness (test:pi) and the e2e client run (test:e2e) are added here
       # in the same commit that adds those scripts — see docs/SPEC.md §8. Running a

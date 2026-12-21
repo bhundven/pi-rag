@@ -1,0 +1,9 @@
+# hadolint configuration.
+#
+# DL3018 (pin apk versions) is off: the base image tag is the pin that matters,
+# and `apk add wget=1.2.3` breaks on every Alpine point release for a linter
+# rule that adds no reproducibility the base tag does not already give. Base
+# images are updated by Dependabot's docker ecosystem, which is the supported
+# way to keep them current and reviewed.
+ignored:
+  - DL3018

@@ -37,7 +37,8 @@ measurements and design belong in [`docs/SPEC.md`](docs/SPEC.md) — read that b
 | YAML | `yamllint .github/` |
 | code, config | `prettier --check` — **never on `*.md`**, markdownlint owns that |
 
-`hadolint` and `yamllint` may not be installed locally; if missing, say so rather than skipping.
+`hadolint` reads `.hadolint.yaml` (DL3018 disabled — the base image tag is the pin).
+`oxlint` is a devDependency, so `npx oxlint` matches the lockfile exactly.
 
 ## Releases
 
@@ -69,13 +70,23 @@ previous commit's results. See `docs/SPEC.md` §8.
 
 ## Testing
 
-- `npm test` — unit
-- `npm run test:pi` — the real CLI against the real extension; the only layer that sees what pi does
-  with a return value
-- `npm run test:e2e` — container stack, stub profile, no GPU required
+Implemented today:
 
-The e2e stack is also the **experiment bench**: use its failure-injection knobs to test a claim, not
-just to catch a regression.
+- `npm test` — unit (vitest)
+- `npm run check` — the whole gate: typecheck, lint, format, unit, build, package contents
+
+**Not yet implemented, despite being described in the spec:** `npm run test:pi` (the pi harness) and
+`npm run test:e2e` (the client suite). Do not run them expecting success — add the script in the same
+commit that adds the tests. The e2e *stack* itself works and is verified; only the client suite that
+runs against it is missing:
+
+```bash
+docker compose -f test/e2e/compose.e2e.yaml --profile stub up -d \
+  --wait --wait-timeout 90 stub-embed stub-rerank stub-chat
+```
+
+The stack is also the **experiment bench**: its failure-injection knobs exist to test a claim, not
+only to catch a regression.
 
 ## Code navigation
 

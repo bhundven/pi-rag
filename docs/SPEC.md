@@ -423,8 +423,9 @@ Deliberately fake the *vectors*; do not fake the *protocol*.
   the host checkout.
 - **No network egress except the declared endpoints.** The only tool that may leave the machine is
   `describe_image`, and it must ask first — assert that in a test.
-- **Pin the base image by digest.** An e2e test that changes its environment between runs is not a
-  test.
+- **The base image tag is the environment pin.** Digests are stricter but go stale silently; a
+  monthly Dependabot update on the `docker` ecosystem keeps the tag current *and reviewed*, which is
+  the better trade for a stack that must track security fixes.
 - **The container must not need `/dev/dri`.** If the client needs a GPU, the design is wrong.
 
 ### The harness is also the experiment bench
@@ -666,16 +667,16 @@ that type.** A file that nothing checks is a file that drifts.
 |---|---|---|
 | `.ts`, `.mts` | `oxlint --type-aware` + `oxlint-tsgolint` | installed |
 | `.md` | `markdownlint-cli2` 0.25.0 | installed — already flags real issues in `test/e2e/README.md` |
-| `Dockerfile*`, `*.dockerfile` | `hadolint` 2.15.1 | **not installed** — packaged in Fedora (`dnf install hadolint`) |
+| `Dockerfile*`, `*.dockerfile` | `hadolint` 2.15.1 | installed; `.hadolint.yaml` disables DL3018 |
 | `.github/workflows/*.yml` | `actionlint` 1.7.12 | installed — needs `.github/workflows/` to exist |
 | `.sh`, `.bash` | `shellcheck` | installed — `preflight.sh` is clean |
-| other `.yml`/`.yaml` | `yamllint` 1.38.0 | **not installed** — packaged in Fedora (`dnf install yamllint`) |
+| other `.yml`/`.yaml` | `yamllint` 1.38.0 | installed |
 | JSON (config, fixtures) | `prettier --check` | installed |
 | everything else | `prettier --check` as a floor | installed |
 
-Two gaps, both one package each from the Fedora repo: `hadolint` and `yamllint`. **Ask before
-installing them**; do not add them silently. Until then, `docker compose config` validates the
-compose file and `prettier --check` covers formatting.
+`hadolint` and `yamllint` are installed. `hadolint` reads `.hadolint.yaml`, which disables
+`DL3018` (pin `apk` versions) for the reason recorded there; the base image tag is the pin that
+matters. `oxlint` is a devDependency rather than a global tool, so it always matches the lockfile.
 
 Practical notes measured on this repo:
 

@@ -14,3 +14,12 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+  # Base images are the reproducibility pin for the e2e stack, so they are kept
+  # current here rather than frozen by hand.
+  - package-ecosystem: docker
+    directory: /test/e2e
+    schedule:
+      interval: monthly
+    groups:
+      docker:
+        patterns: ["*"]
