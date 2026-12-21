@@ -595,7 +595,7 @@ Two layers, same commands, so a local failure predicts a CI failure:
 | lint: yaml | `actionlint` + `yamllint .github/` | same |
 | format | `prettier --check` on code and config | same |
 | unit | `vitest --run` | same, node matrix |
-| pi harness | `test:pi` | same |
+| pi harness | `test:pi` — **not yet implemented** | same |
 | e2e | `test:e2e` (stub profile) | same, no GPU |
 | security | `scripts/codeql-local.sh` | `github/codeql-action`, `security-and-quality` |
 
@@ -789,7 +789,7 @@ The repo is live: `github.com/bhundven/pi-rag`, public, default branch `main`, p
 |---|---|
 | branch protection on `main` | **none** (API returns 404) |
 | wiki | enabled |
-| discussions | **disabled** |
+| discussions | **enabled** |
 | community standards | missing — no `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, issue/PR templates |
 | CodeQL / security | not configured |
 
@@ -812,10 +812,13 @@ Required:
 - do **not** require signed commits or reviewer approval yet: a single-maintainer repo would block
   itself.
 
-**Live now**, with `enforce_admins: false`. That flag matters: until the first `package.json` exists,
-the `check` job cannot pass, so a required check would block an outside contributor's first PR. An
-admin can still merge or push while bootstrapping. **Turn `enforce_admins` on once the gate is
-green**, or protection is advisory for the only person it is meant to constrain.
+**Live now with `enforce_admins: true`** — admins are bound by the same rules, so a direct push to
+`main` is rejected for the maintainer too. That is the point: protection that the only committer can
+ignore is advisory.
+
+During bootstrap the flag was `false`, because the required `check` could not pass before a
+`package.json` existed and it would have locked the maintainer out. Turn it on the moment the gate is
+reliably green, which is where it stands now.
 
 ### Security and quality
 
@@ -868,8 +871,9 @@ lockfile exist** — including a Dependabot actions bump that touches no code. I
 bootstrapping:
 
 1. leave the PR open; it goes green once the lockfile lands (the honest option);
-2. merge with an admin bypass — `enforce_admins` is `false`, so only you can;
-3. close it, and Dependabot reopens after the first lockfile.
+2. close it — Dependabot reopens after the first lockfile.
+
+There is no admin bypass any more: `enforce_admins` is `true`.
 
 Do not add `continue-on-error` to make it pass. A required check that is allowed to fail is not a
 check.
@@ -965,8 +969,7 @@ Options, cheapest first:
    commit's check-runs instead; branch protection uses those, and it is what decides the merge.
 
    Manual, once per release. Use it when a PAT is not available.
-3. **Merge with an admin bypass** — `enforce_admins` is `false`. Correct, but it defeats the gate for
-   the one PR nobody reviews.
+3. ~~Merge with an admin bypass~~ — no longer available: `enforce_admins` is `true`.
 
 Do not solve this by removing `check` from the required list, and do not add a bypass rule for the
 bot: the version bump is the change most worth gating, since it publishes.
@@ -976,16 +979,16 @@ bot: the version bump is the change most worth gating, since it publishes.
 | rule | value |
 |---|---|
 | required status checks | `check` |
+| pull request required | **yes** — no direct pushes to `main` |
 | require branches up to date (`strict`) | **yes** |
 | linear history | **no** — squash-only merge settings already guarantee it |
-| enforce for admins (`enforce_admins`) | **false — admins are exempt** |
+| enforce for admins (`enforce_admins`) | **true — admins bound** |
 | force pushes / deletions | blocked |
 | delete head branch on merge | yes |
 
-**`enforce_admins.enabled` names the restriction, not the exemption.** `false` means the rules do
-*not* apply to administrators, so an admin can push to `main` or merge past a red check. Set it to
-`true` once the gate is reliably green; until then it is what keeps a bootstrap from locking the only
-maintainer out.
+**`enforce_admins.enabled` names the restriction, not the exemption.** `true` means the rules apply
+to administrators; `false` exempts them. It is `true` here, which is what makes "no direct pushes to
+`main`" a rule rather than a habit.
 
 ### Artefacts and registries
 
@@ -1190,11 +1193,12 @@ Each step is independently testable and leaves the tool more useful than before.
 
 - `search_semantic` returns useful results on a workspace the agent has never seen, and a miss is
   visible in the output (file, lines, score) rather than silent.
-- `npm run bench:retrieval` prints a **difference**, not just a score:
+- `npm run bench:retrieval` prints a **difference**, not just a score. *(Not yet implemented.)*
   `recall@5 0.88 -> 0.92 (+0.04)`, with **lost cases named** — a change that gains four and loses a
   different four is not an improvement, and an average hides exactly that.
 - The gate exits non-zero when recall drops below the threshold the set declares.
-- `npm run test:pi` passes against the real CLI.
+- `npm run test:pi` passes against the real CLI. *(Not yet implemented: the script does not exist,
+  so `npm run check` does not run it. Add the script in the same commit as the tests.)*
 - `npm run check` passes locally: typecheck, every linter in the table (§8), unit, pi harness,
   e2e (stub profile), codeql. **The same commands run in CI** — a local pass predicts a CI pass.
 - Every file type in the repository has a linter, and adding a new file type adds its linter in the
