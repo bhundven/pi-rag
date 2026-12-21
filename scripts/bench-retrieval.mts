@@ -1,3 +1,4 @@
+/// <reference types="node" />
 /**
  * `bench:retrieval` — measure ranking quality and print the difference.
  *

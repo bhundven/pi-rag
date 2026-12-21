@@ -881,6 +881,15 @@ that joins `vec0` to the chunk table rejects `LIMIT` and accepts `k = ?`, which 
 9,359 chunks the exact scan used 1% of it; the number that would change this is p95 in the hundreds of
 milliseconds, and `npm run bench:store` is the command that would show it.
 
+The three rejected candidates are **not dependencies** — LanceDB alone is ~962 MB installed, and that
+is not a cost every clone should pay for a decided comparison. The harness stays, so re-deciding is a
+command plus one install rather than an archaeology exercise. Each candidate reports the missing
+package in its own row and `sqlite-vec` still measures:
+
+```bash
+npm i --no-save @lancedb/lancedb@0.42.1 @libsql/client@0.18.0 @tursodatabase/database@0.8.4
+```
+
 **What to measure, on a real corpus, with the harness in `test/e2e` or a sibling bench:**
 
 1. **Index time and incremental update cost** — the previous project proved indexing is

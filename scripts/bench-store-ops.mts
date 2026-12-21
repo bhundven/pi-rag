@@ -1,3 +1,4 @@
+/// <reference types="node" />
 /**
  * Operational cost for the store candidates — `docs/SPEC.md` §9's fifth criterion.
  *
@@ -12,6 +13,9 @@
  *
  * The vectors are synthetic: these are structural questions, so the embedder is
  * irrelevant and the run needs no endpoint.
+ *
+ * The three rejected candidates are not dependencies; install them on demand, as `bench-store.mts`
+ * says, or their observations report the missing package.
  */
 /* eslint-disable no-await-in-loop -- writes are sequential by design: the crash
    test needs the kill to land mid-pass, and parallel writes would defeat it. */

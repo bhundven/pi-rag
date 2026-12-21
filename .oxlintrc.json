@@ -10,12 +10,25 @@
     "typescript/no-explicit-any": "error",
     "typescript/no-floating-promises": "error",
     "typescript/no-misused-promises": "error",
-    "no-unused-vars": ["warn", { "argsIgnorePattern": "^_" }]
+    "no-unused-vars": [
+      "warn",
+      {
+        "argsIgnorePattern": "^_"
+      }
+    ]
   },
   "ignorePatterns": [
     "dist/",
     "node_modules/",
     "coverage/",
     "test/e2e/test-fixtures/"
+  ],
+  "overrides": [
+    {
+      "files": ["scripts/bench-store.mts", "scripts/bench-store-ops.mts"],
+      "rules": {
+        "typescript/no-redundant-type-constituents": "off"
+      }
+    }
   ]
 }
