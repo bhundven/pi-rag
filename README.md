@@ -12,8 +12,11 @@ stack already exists at [`test/e2e/`](test/e2e/).
 
 | document | what it is |
 |---|---|
-| [`docs/SPEC.md`](docs/SPEC.md) | the build spec: measured facts, decisions, gaps, build order, definition of done |
+| [`docs/SPEC.md`](docs/SPEC.md) | the build spec: measured facts, decisions, build order, definition of done |
 | [`test/e2e/README.md`](test/e2e/README.md) | the containerised e2e stack, with two profiles |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | setup, the check gate, commit and PR conventions |
+| [`ACCESSIBILITY.md`](ACCESSIBILITY.md) | what the project commits to for assistive technology, and its known gaps |
+| [`SECURITY.md`](SECURITY.md) | threat model and private reporting |
 
 **Read the spec before writing code.** It carries the measurements and the decisions that cost
 time to reach, and it lists what was deliberately rejected so those are not re-researched. Where it
@@ -50,4 +53,4 @@ A green suite proves the logic someone thought to assert. It is not proof the to
 
 ## License
 
-See [`LICENSE`](LICENSE) once added.
+MIT. See [`LICENSE`](LICENSE).

@@ -766,8 +766,11 @@ green**, or protection is advisory for the only person it is meant to constrain.
 
 GitHub's community profile is the checklist; each item is also a file:
 
-- `LICENSE` — pick before publishing; a public repo without one is not open source.
-- `README.md` — present; keep the first paragraph to what the tool does.
+- `LICENSE` — **MIT**, matching the sibling project.
+- `README.md` — present; first paragraph says what the tool does, and the repository **description**
+  and **topics** are set on GitHub (they are the only text a search result shows).
+- `ACCESSIBILITY.md` — what the project commits to for assistive technology, and its known gaps
+  stated honestly. Do not claim WCAG conformance; nothing here can audit for it.
 - `CONTRIBUTING.md` — dev setup, `npm run check`, commit/PR conventions (§8). Point at SPEC.md
   rather than restating it.
 - `CODE_OF_CONDUCT.md` — adopt Contributor Covenant verbatim; do not write one.
