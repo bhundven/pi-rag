@@ -17,8 +17,7 @@
 #   PODMAN_COMPOSE_PROVIDER=/usr/bin/podman-compose podman compose -f compose.e2e.yaml up
 #
 # Endpoints are ALWAYS taken from the environment, never hardcoded, because the
-# correct host varies by runtime and platform. See docs/SCHEDULING.md and the
-# rewrite spec for why.
+# correct host varies by runtime and platform. See docs/SPEC.md §6 and §7 for why.
 
 name: pi-rag-e2e
 

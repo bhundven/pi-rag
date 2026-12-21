@@ -16,14 +16,16 @@ test-fixtures/      a tiny workspace copied into /workspace for each run
 The **stub services work today** on both runtimes, verified healthy:
 
 ```bash
-docker compose -f compose.e2e.yaml --profile stub up -d stub-embed stub-rerank stub-chat
-podman compose --profile stub -f compose.e2e.yaml up -d stub-embed stub-rerank stub-chat
+docker compose -f compose.e2e.yaml --profile stub up -d --wait \
+  stub-embed stub-rerank stub-chat
+podman compose --profile stub -f compose.e2e.yaml up -d --wait \
+  stub-embed stub-rerank stub-chat
 ```
 
-The **client image and the suite are issue #32.** `Dockerfile.e2e` copies `package.json` and `src/`,
-which land with the first implementation, so the whole stack cannot come up until then — start the
-stub services by name, as above. Status is in the
-[issue tracker](https://github.com/bhundven/pi-rag/issues), not in this file.
+The **client image builds too**, and the `host` profile reaches the real llama-servers through it.
+What is still missing is the suite (#32): the image installs no dependencies and `npm run test:e2e`
+does not exist, so the client cannot run its default command yet. Everything else above is verified —
+use it for spikes.
 
 ## Stub profile — the default, and what CI runs
 
@@ -118,6 +120,67 @@ string; `podman-compose` reported them as "missing services". Each service now d
 so `--profile stub` is required on both runtimes.
 
 Plain `podman run --network=host` also works and needs no provider at all.
+
+## Running a spike against this stack
+
+**Every spike and every measurement runs here**, in this pattern, so two results a week apart are
+comparable. A spike whose numbers came from a different setup is a new claim, not a reproduction.
+
+### 1. Pick the profile, and say which one produced the number
+
+| the question | profile | reason |
+|---|---|---|
+| is the output any good — chunking, ranking, recall | `host` | real models; the stub's vectors are hashes and carry no meaning |
+| shape, batching, token budget, timeout, failure handling | `stub` | deterministic, and failure injection is a variable you can set |
+| both | both | report each number with its profile; never average the two |
+
+### 2. Check the host stack before blaming the code
+
+The real services are systemd **user** units, `llama-server-{chat,decision,embed,rerank,vision}.service`
+from `~/.config/systemd/user/`:
+
+```bash
+systemctl --user list-units 'llama-server-*' --no-legend
+curl -fsS http://127.0.0.1:8100/health   # embed
+curl -fsS http://127.0.0.1:8089/health   # rerank
+```
+
+They bind **127.0.0.1 only**, which is why the `host` profile uses host networking: nothing on a
+compose bridge can reach a loopback-bound listener.
+
+### 3. Run the spike inside the container
+
+```bash
+# host profile — reaches 127.0.0.1:8100 / :8089 / :8088 unchanged
+docker compose -f compose.e2e.yaml --profile host run --rm pi-e2e-host <command>
+
+# podman needs its own compose provider selected, or it hands off to Docker's plugin
+PODMAN_COMPOSE_PROVIDER=/usr/bin/podman-compose \
+  podman compose -f compose.e2e.yaml --profile host run --rm pi-e2e-host <command>
+
+# stub profile — deterministic stand-ins on the compose network
+docker compose -f compose.e2e.yaml --profile stub up -d --wait \
+  stub-embed stub-rerank stub-chat
+```
+
+Arguments after the service name replace its `command`, so a spike brings its own entry point. The
+container's `/workspace` is a fresh tmpfs and the host checkout is never mounted writable — a spike
+that corrupts its workspace has corrupted nothing.
+
+Two things the image does not give you yet (#32): **no dependencies installed** and **no `test:e2e`
+script**. A spike that needs either runs `npm ci` itself or copies `node_modules` in as a volume. Do
+not add a dependency to `package.json` to make a throwaway script run.
+
+### 4. Leave the result where the next person looks
+
+The script is throwaway. The **numbers go in the spike issue**, and the decision they support goes
+into `docs/SPEC.md` in the same pull request. A measurement that exists only in a chat transcript
+has not been made.
+
+**What this cannot settle:** it is a client against an endpoint. It proves the protocol, the
+batching and the failure modes, and on the `host` profile the ranking quality on one machine. It does
+not prove the GPU, the scheduler, or that the model is good — that is the dogfood layer (§4 of the
+spec, on real hardware).
 
 ## What each profile proves
 
