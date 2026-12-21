@@ -7,3 +7,8 @@
 # way to keep them current and reviewed.
 ignored:
   - DL3018
+  # DL3008 is the same rule for apt, and the same answer: the base image tag is
+  # the pin that matters, and `wget=1.21.3-1+deb12u1` breaks on every Debian
+  # point release for a rule that adds no reproducibility the tag does not give.
+  # Base images are kept current by Dependabot's docker ecosystem.
+  - DL3008
