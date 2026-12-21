@@ -34,7 +34,6 @@
     "oxlint": "^1.98.0",
     "oxlint-tsgolint": "^7.1.2000",
     "prettier": "^3.10.3",
-    "sqlite-vec": "^0.1.9",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2",
     "web-tree-sitter": "^0.27.3"
@@ -71,5 +70,8 @@
   "publishConfig": {
     "access": "public",
     "provenance": true
+  },
+  "dependencies": {
+    "sqlite-vec": "^0.1.9"
   }
 }
