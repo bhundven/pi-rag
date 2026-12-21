@@ -51,7 +51,9 @@ not the prose.
    **Update the documentation in the same change** — a `gh api` setting, a `dnf install` or a version
    bump leaves no diff, so nothing reminds you afterwards and the docs keep the old value.
 5. **Measure, do not assume.** A claim about performance, ranking or correctness needs a number in
-   the same change. If it cannot be measured, record it as an open question.
+   the same change, and when the claim is about model work it also records the evidence that the
+   model ran — endpoint, model, and the GPU load that proves it. If it cannot be measured, record it
+   as an open question.
 6. **Conventional Commits, small and blunt.** One concern per commit. PR text says what changed and
    why — nothing else.
 
