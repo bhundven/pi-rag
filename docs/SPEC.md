@@ -795,6 +795,44 @@ decision, it is a default. This rewrite must choose deliberately.
 | **Qdrant / Weaviate** (server) | real ANN, filtering, graph-ish features | only if a single-file store cannot meet latency |
 | **A graph store** (`gml`/`kuzu`-class, or SQLite with recursive CTEs) | symbol/import edges, call graphs | `find_usages` and a directory-summary graph want edges, not just vectors |
 
+### Decided: SQLite + `sqlite-vec`, measured (spike #21)
+
+Ranking is brute force cosine over ~10²–10⁴ vectors of 1,024 dimensions, keyword is FTS5, both in one
+file. Measured by `npm run bench:store` on real corpora, with the losers' numbers kept because the next
+person has to be able to re-run the comparison rather than trust this paragraph.
+
+| | `sqlite-vec` | LanceDB | libSQL |
+|---|---|---|---|
+| ranking at 281 chunks | **exact, MRR 0.673 every run** | approximate, 0.654–0.673 and not reproducible | exact, 0.673 |
+| install | **192 KB** | 962 MB | 20 MB |
+| query p50 at 9,359 chunks | 14.24 ms | **1.30 ms** | 14.25 ms |
+| index time at 9,359 chunks | **1.8 s** | 2.6 s | **208 s** |
+| index size at 9,359 chunks | 92.1 MB | **51.5 MB** | 2,005 MB |
+| read during a write pass | **1.3 ms** | 8–9 ms | not measured |
+| `pathHints` filtering | post-filter, may return fewer than `k` | **native prefilter** | not measured |
+| crash mid-pass | 250 rows kept | 250 rows kept | not measured |
+
+**Why not LanceDB**, which is what the previous build used: it is eleven times faster at 9,359 chunks,
+and that does not decide anything, because both are far inside the 1,348 ms interactive budget — the
+exact scan answers in 1% of it. What decides is the columns where it loses. Its ANN index also cost
+**recall** (MRR 0.654 against 0.673) and is **not deterministic**: two runs on unchanged input gave
+0.654 and 0.661, because IVF clustering differs per training pass. A quality gate on such a store needs
+a tolerance, and a user gets different answers from identical input.
+
+**Why not libSQL**, the package that actually implements DiskANN (`@tursodatabase/database` 0.8.4 has
+no vector support at all — no `F32_BLOB`, no `libsql_vector_idx`): 208 s to index 9,359 chunks and
+**2 GB on disk**, with query latency no better than the exact scanner. Right design, wrong scale.
+
+**The cost being accepted:** `vec0` rejects a KNN query restricted by a join — *"A LIMIT or 'k = ?'
+constraint is required"* — so `pathHints`, `languageHints` and `fileExtensions` (#23) must over-fetch
+and post-filter, and a filtered search can return fewer than `k` results. #25's per-file cap makes
+over-fetching natural, but it has to over-fetch **enough**, and that is #23's implementation question,
+not a detail to discover in production.
+
+**Re-decide when a real corpus exceeds ~10⁴ chunks and p95 approaches the interactive budget.** At
+9,359 chunks the exact scan used 1% of it; the number that would change this is p95 in the hundreds of
+milliseconds, and `npm run bench:store` is the command that would show it.
+
 **What to measure, on a real corpus, with the harness in `test/e2e` or a sibling bench:**
 
 1. **Index time and incremental update cost** — the previous project proved indexing is
