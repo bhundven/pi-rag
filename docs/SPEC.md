@@ -986,6 +986,22 @@ bot: the version bump is the change most worth gating, since it publishes.
 `true` once the gate is reliably green; until then it is what keeps a bootstrap from locking the only
 maintainer out.
 
+### Verified release flow
+
+Exercised end to end on 2026-12-21, `v0.1.0` being the first:
+
+| step | result |
+|---|---|
+| PR opened by release-please | version `0.1.0`, changelog, manifest and both version fields bumped together |
+| its checks | `check`, `CodeQL`, `analyze`, `review` — all ran **unattended** with `RELEASE_PLEASE_TOKEN` |
+| squash merge | `chore(release): 0.1.0` with a body stating why the bootstrap release carries no feature |
+| tag and release | created by release-please on the next push: `pi-rag-v0.1.0` |
+
+**The tag carries the component name** (`pi-rag-v0.1.0`) because a manifest release defaults to
+`include-component-in-tag: true`. For a single-package repository `v0.1.0` is the conventional form;
+set `"include-component-in-tag": false` in `release-please-config.json` *before the first release*, or
+accept the prefixed form permanently. Changing it afterwards leaves the old tag in place.
+
 ### When to merge a release PR
 
 A release PR is a **proposal, not a to-do**. It appears after every push and sits until it is worth
