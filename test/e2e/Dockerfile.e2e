@@ -1,8 +1,19 @@
 # The client under test. The project supplies its own final stage; this is the
 # shape an e2e image needs, not a copy of the project's build.
-FROM docker.io/library/node:26-alpine
+#
+# Debian rather than Alpine, deliberately: the store candidates are native
+# modules, and two of the four ship no musl build, so an Alpine image can only
+# ever test one of them. It is also the *oldest* glibc in common use (2.36),
+# which is the strictest test of a prebuilt binary: a glibc-linked module that
+# loads here loads on Fedora (2.43) and every other current distribution, while
+# the reverse is not true. musl is therefore uncovered — see the README.
+FROM docker.io/library/node:26-bookworm-slim
 
-RUN apk add --no-cache wget git
+# ca-certificates is not in the slim image, and without it npm and wget fail on
+# TLS in a way that reads as a network fault rather than a missing package.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates git wget \
+ && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 

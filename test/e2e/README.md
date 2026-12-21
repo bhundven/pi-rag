@@ -198,6 +198,16 @@ Arguments after the service name replace its `command`, so a spike brings its ow
 container's `/workspace` is a fresh tmpfs and the host checkout is never mounted writable — a spike
 that corrupts its workspace has corrupted nothing.
 
+**The client image is Debian (`node:26-bookworm-slim`), not Alpine, and that is a measurement
+decision.** The store candidates are native modules: at the time of writing `sqlite-vec` and
+`@tursodatabase/database` ship no musl build, so an Alpine harness can only ever test one of the four.
+bookworm is also **glibc 2.36**, the oldest in common use, which is the *strictest* test of a
+prebuilt binary — a glibc-linked module that loads here loads on Fedora (2.43) and everywhere else,
+and not the other way round.
+
+**musl is therefore uncovered.** If a tool must run inside an Alpine container, this stack says
+nothing about whether it does. Stated here so it is a known gap rather than an implied guarantee.
+
 **A spike that measures real files mounts them read-only** (`-v <corpus>:/corpora:ro`) and reads
 them from there, because `/workspace` starts empty. On a host running Docker Desktop only paths in
 its File Sharing list can be mounted: anything else fails with `mounts denied`, and because the
