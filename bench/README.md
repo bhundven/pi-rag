@@ -29,9 +29,9 @@ that fails on noise; a floor further away lets a real regression through.
 
 | metric | measured | floor | headroom |
 |---|---|---|---|
-| recall@3 | 0.780 | 0.72 | 3 queries |
-| recall@5 | 0.880 | 0.82 | 3 queries |
-| mrr | 0.676 | 0.61 | ~3 queries |
+| recall@3 | 0.740 | 0.68 | 3 queries |
+| recall@5 | 0.860 | 0.80 | 3 queries |
+| mrr | 0.665 | 0.61 | ~3 queries |
 
 **A query that cannot pass is worse than no query.** One label expected `.gitignore`, which is
 extensionless and outside the indexed scope below, so it could never be satisfied. It was replaced
@@ -43,24 +43,68 @@ rather than left as a permanent miss.
 a file is — a number measured by one says nothing about the other. `test/corpus-scope.test.ts` pins
 them.
 
-**File types** are the deliberate current scope. Named exclusions, because a silent one is a bug:
+**File types** are the deliberate scope, `index.scope: text`. Named exclusions, because a silent one
+is a bug:
 
-- **`.rs`** — tree-sitter's own implementation is 105 such files under `crates/`. Adding a language
-  changes scope, and the golden set has to follow it.
+- **Non-code** — pdf, docx, xlsx, images. No extractor, so nothing to embed. `scopeNotice()` names
+the file and the decision, and a run prints a count per reason: a bench that quietly indexes less
+than it claims is measuring a corpus nobody described.
+- **Lockfiles** — generated, and measured: `package-lock.json` alone was **109 of 291 chunks (37%)**
+of this corpus for **no metric and no rank**, so it is index cost with no answer behind it. It has a
+text extension and is excluded for its own reason, which the skip notice gives.
 - **Extensionless** — `.gitignore`, `Makefile`. Questions about them cannot be answered, so their
-  files may not appear in a label.
-- **Lockfiles and binary assets** — nothing to embed. `package-lock.json` was **109 of 290 chunks
-  (38%)** of this corpus before it was measured; removing it halved index time (45.9 s → 21.7 s) and
-  changed **no metric and no rank**, so it is an index-cost problem rather than a ranking one.
+files may not appear in a label.
+- **`.rs` is in scope** (#47): tree-sitter's own implementation is 105 Rust files, and a corpus with
+its implementation excluded measures fixture grammars instead of the project. Adding a language is
+still a scope decision, and `test/corpus-scope.test.ts` fails if one moves.
+
+**Tests are indexed, and ranked.** `index.includeTests` and `search.rankTests` are separate keys
+because they answer different questions: indexing a test chunk costs an embedding and buys an
+answer `find_usages` needs, while ranking it costs nothing and can push source from rank 1 to rank
+2. `docs/SPEC.md` §5 records the measurement behind each default; this reproduces it — same corpus,
+same vectors, only the result filter differs:
+
+```bash
+npm run bench:retrieval -- --compare-rank-tests
+```
 
 **The whole `bench/` directory is excluded: it is the instrument, not the corpus.** A benchmark that
 indexes its own README is circular — editing this file changed the corpus and moved `recall@5` by a
-query (0.880 -> 0.860), invalidating the baseline the same commit had just recorded.
+query (0.880 -> 0.860 at the time), invalidating the baseline the same commit had just recorded.
 
 Inside it, the golden sets are answer keys and `bench/baseline.json` is a recorded answer, and neither
 is ever corpus whatever `BENCH_GOLDEN` or `BENCH_BASELINE` point at. Pointing them at a file outside
 the corpus used to un-exclude the real golden set, which then entered the corpus as text and changed
 the chunk count. That is measured in the tests, not just asserted.
+
+## Tests: indexed versus ranked
+
+`index.includeTests` and `search.rankTests` are separate settings, and the second one is measured here
+rather than argued about. `--compare-rank-tests` ranks the same corpus twice with the same vectors —
+only the result filter differs — so the difference is readable:
+
+| policy, same corpus and vectors | recall@3 | recall@5 | MRR | ranking, one sample |
+|---|---|---|---|---|
+| tests ranked (`search.rankTests: true`) | 0.740 | 0.860 | 0.675 | 10.1 ms |
+| tests dropped from results | 0.680 | 0.780 | 0.661 | 7.4 ms |
+
+Four queries come back when tests are dropped — `chunk-window`, `build-order`, `embed-error-codes`,
+`chunk-overlap`, each a case where a test chunk had outranked the source — and **seven** are lost:
+the four whose only answer is a test file, plus `config-unknown-key`, `pi-harness-run` and
+`hardware-evidence`, where a test chunk was the useful hit. Net **−3 queries at recall@3**, so ranking
+tests is the default and `docs/SPEC.md` §5 records the decision.
+
+The indexing setting is a cost, and it is paid once:
+
+| setting, same tree | files | chunks | one run |
+|---|---|---|---|
+| `index.includeTests: true` (the default) | 55 | 196 | 24 s |
+| `index.includeTests: false` | 42 | 148 | 18 s |
+
+Test files are 13 of the 55 and 48 of the 196 chunks — a quarter of the corpus and a quarter of the
+index time. That is why the two settings are not one: the cost is paid at index time and the ranking
+effect on every query, so a repository that wants the answer `find_usages` gives can keep the tests
+indexed and decide about ranking separately.
 
 ## What the baseline is, and is not
 
@@ -90,11 +134,10 @@ regenerate, then commit.
 `BENCH_CORPUS` names the repository to index and `BENCH_GOLDEN` names its set, so a corpus with real
 syntax variety needs no code change — only a golden file beside this one.
 
-The candidate that motivated it, `~/Models/test/tree-sitter`, **does not work yet and the reason is
-scope, not the bench**: its implementation is Rust, and Rust is not indexed. Of 706 tracked files,
-389 are in scope and the large body among them is vendored libc C (30 files) plus grammar fixtures, so
-a set written against it would measure fixture grammars rather than the project. Until `.rs` is in
-scope, a tree-sitter set would be a benchmark of the wrong thing.
+The candidate that motivated it, `~/Models/test/tree-sitter`, is in scope since #47 added `.rs`:
+706 tracked files of JavaScript, Rust and grammar test corpora. What that corpus still lacks is the
+**set** — queries and labels written against it — which is #68 and not a change here; a set written
+today would measure whatever ranks first rather than a labelled answer.
 
 ## Profiles and platforms
 

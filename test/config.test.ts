@@ -236,3 +236,60 @@ describe("describeConfig", () => {
     expect(text).not.toContain("still need a value");
   });
 });
+
+describe("boolean keys", () => {
+  it("accepts true and false from the environment, and nothing that only looks like it", () => {
+    expect(
+      resolveConfig({ env: { PI_RAG_INDEX_INCLUDE_TESTS: "false" } }).values[
+        "index.includeTests"
+      ],
+    ).toBe(false);
+    // A setting that turns itself off on a typo is worse than one that refuses.
+    for (const wrong of ["False", "no", "0", ""]) {
+      const error = expectConfigError(() =>
+        resolveConfig({ env: { PI_RAG_INDEX_INCLUDE_TESTS: wrong } }),
+      );
+      expect(error.message).toContain("true or false");
+      expect(error.hint).toContain("true or false");
+    }
+  });
+
+  it("takes a JSON boolean in a file, and rejects a quoted one", () => {
+    expect(
+      withFile('{ "search": { "rankTests": false } }').values[
+        "search.rankTests"
+      ],
+    ).toBe(false);
+    const error = expectConfigError(() =>
+      withFile('{ "search": { "rankTests": "false" } }'),
+    );
+    expect(error.message).toContain("must be true or false");
+  });
+
+  it("rejects a number where a boolean belongs", () => {
+    expect(() =>
+      resolveConfig({ cli: { "index.includeTests": 1 } }),
+    ).toThrowError(/index\.includeTests.*true or false/u);
+  });
+
+  it("reports a boolean as a word, so the report can be read", () => {
+    const text = describeConfig(resolveConfig());
+    expect(text).toMatch(/index\.includeTests\s+true\s+the default/u);
+    expect(text).toMatch(/search\.rankTests\s+true\s+the default/u);
+  });
+});
+
+describe("a key with one legal value", () => {
+  it("accepts the value this build implements", () => {
+    const { values } = resolveConfig();
+    expect(values["index.scope"]).toBe("text");
+  });
+
+  it("rejects another value, naming what is supported and why it cannot just be set", () => {
+    const error = expectConfigError(() =>
+      resolveConfig({ env: { PI_RAG_INDEX_SCOPE: "text+documents" } }),
+    );
+    expect(error.message).toContain('must be "text"');
+    expect(error.hint).toContain("arrives with the code that reads it");
+  });
+});

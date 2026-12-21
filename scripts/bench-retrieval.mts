@@ -18,10 +18,15 @@
  * regression.
  *
  * Usage (builds first, so it measures `dist/`):
- *   npm run bench:retrieval -- [--update-baseline]
+ *   npm run bench:retrieval -- [--update-baseline] [--compare-rank-tests]
+ *
+ * `--compare-rank-tests` ranks the same corpus twice — with and without chunks
+ * from test files — and prints both, naming the queries that differ. It is the
+ * measurement behind `search.rankTests` (`docs/SPEC.md` §5).
  *
  * Environment: PI_RAG_EMBED_BASE_URL, PI_RAG_EMBED_MODEL, PI_RAG_EMBED_API_KEY,
- * PI_RAG_EMBED_DIMENSION, PI_RAG_CHUNK_MAX_CHARS, PI_RAG_CHUNK_OVERLAP_CHARS —
+ * PI_RAG_EMBED_DIMENSION, PI_RAG_CHUNK_MAX_CHARS, PI_RAG_CHUNK_OVERLAP_CHARS,
+ * PI_RAG_INDEX_SCOPE, PI_RAG_INDEX_INCLUDE_TESTS, PI_RAG_SEARCH_RANK_TESTS —
  * the same settings the client reads.
  */
 import { execFileSync } from "node:child_process";
@@ -35,7 +40,16 @@ import { fileURLToPath } from "node:url";
 import { resolveConfig } from "../dist/config/index.js";
 import { chunk, chunkOptionsFrom } from "../dist/chunk/index.js";
 import { EmbeddingsError, embeddingsClientFrom } from "../dist/embed/index.js";
-import { isCorpusExcluded, isTextFile } from "../dist/corpus/index.js";
+import {
+  corpusOptionsFrom,
+  isCorpusExcluded,
+  isIndexable,
+  isTextFile,
+  scopeNotice,
+} from "../dist/corpus/index.js";
+import type { CorpusOptions } from "../dist/corpus/index.js";
+import { rankable, searchOptionsFrom } from "../dist/search/index.js";
+import type { SearchOptions } from "../dist/search/index.js";
 
 export interface GoldenQuery {
   id: string;
@@ -84,11 +98,17 @@ interface Chunking {
   overlapChars: number;
 }
 
+interface Ranking {
+  rankTests: boolean;
+}
+
 interface Baseline {
   profile: string;
   model: string;
   corpus: CorpusIdentity;
   chunking: Chunking;
+  /** The ranking policy the numbers were produced with — a different one is not a comparison. */
+  ranking?: Ranking;
   metrics: Metrics;
   /** Per query, so a regression can be named rather than averaged away. */
   perQuery?: Record<string, BaselineEntry>;
@@ -98,6 +118,7 @@ const K_MAX = 5;
 
 const args = new Set(process.argv.slice(2));
 const updateBaseline = args.has("--update-baseline");
+const compareRankTests = args.has("--compare-rank-tests");
 const corpusRoot = process.env["BENCH_CORPUS"] ?? process.cwd();
 const goldenPath = process.env["BENCH_GOLDEN"] ?? join(corpusRoot, "bench/golden/pi-rag.json");
 const baselinePath = process.env["BENCH_BASELINE"] ?? join(corpusRoot, "bench/baseline.json");
@@ -183,6 +204,7 @@ export function readBaseline(path: string): Baseline | undefined {
 
   const corpusRaw = parsed["corpus"];
   const chunkingRaw = parsed["chunking"];
+  const rankingRaw = parsed["ranking"];
   const model = parsed["model"];
   const profile = parsed["profile"];
   return {
@@ -196,6 +218,9 @@ export function readBaseline(path: string): Baseline | undefined {
       : {}),
     ...(isRecord(chunkingRaw) && isFiniteNumber(chunkingRaw["maxChars"]) && isFiniteNumber(chunkingRaw["overlapChars"])
       ? { chunking: { maxChars: chunkingRaw["maxChars"], overlapChars: chunkingRaw["overlapChars"] } }
+      : {}),
+    ...(isRecord(rankingRaw) && typeof rankingRaw["rankTests"] === "boolean"
+      ? { ranking: { rankTests: rankingRaw["rankTests"] } }
       : {}),
     metrics,
     ...(isRecord(perQueryRaw) ? { perQuery } : {}),
@@ -298,14 +323,25 @@ export interface CorpusBuild {
   pieces: Piece[];
   /** Every included file with a content hash, chunked or not. */
   files: { path: string; hash: string }[];
+  /** Files left out by scope, with the sentence a user reads for each. */
+  skipped: string[];
 }
 
-export function buildCorpus(options: { maxChars: number; overlapChars: number }): CorpusBuild {
+export function buildCorpus(inputs: {
+  chunking: { maxChars: number; overlapChars: number };
+  corpus: CorpusOptions;
+}): CorpusBuild {
   const excluded = excludedPaths();
   const listed = execFileSync("git", ["-C", corpusRoot, "ls-files"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const pieces: Piece[] = [];
   const files: { path: string; hash: string }[] = [];
-  for (const path of listed.split("\n").filter((entry) => isTextFile(entry) && !excluded(entry))) {
+  const skipped: string[] = [];
+  for (const path of listed.split("\n").filter((entry) => entry !== "" && !excluded(entry))) {
+    if (!isIndexable(path, inputs.corpus)) {
+      const notice = scopeNotice(path, inputs.corpus);
+      if (notice !== undefined) skipped.push(notice);
+      continue;
+    }
     let content: string;
     try {
       content = readFileSync(join(corpusRoot, path), "utf8");
@@ -313,11 +349,11 @@ export function buildCorpus(options: { maxChars: number; overlapChars: number })
       continue;
     }
     files.push({ path, hash: createHash("sha256").update(content).digest("hex").slice(0, 12) });
-    for (const piece of chunk(path, content, options)) {
+    for (const piece of chunk(path, content, inputs.chunking)) {
       pieces.push({ path, start: piece.start, end: piece.end, text: piece.text });
     }
   }
-  return { pieces, files };
+  return { pieces, files, skipped };
 }
 
 export function corpusIdentity(build: CorpusBuild, golden: GoldenSet): CorpusIdentity {
@@ -332,8 +368,13 @@ export function corpusIdentity(build: CorpusBuild, golden: GoldenSet): CorpusIde
   return { files: build.files.length, chunks: build.pieces.length, digest: hash.digest("hex").slice(0, 16) };
 }
 
-export function rankFor(queryVector: readonly number[], corpus: readonly { path: string; vector: readonly number[] }[]) {
+export function rankFor(
+  queryVector: readonly number[],
+  corpus: readonly { path: string; vector: readonly number[] }[],
+  allowed: (path: string) => boolean = () => true,
+) {
   return corpus
+    .filter((entry) => allowed(entry.path))
     .map((entry) => ({ path: entry.path, score: cosine(queryVector, entry.vector) }))
     .toSorted((left, right) => right.score - left.score);
 }
@@ -427,9 +468,26 @@ async function main(): Promise<number> {
   const started = Date.now();
   const identity = await serverIdentity();
   const chunking = chunkOptionsFrom(config);
-  const build = buildCorpus(chunking);
+  const corpusOptions = corpusOptionsFrom(config);
+  const searchOptions = searchOptionsFrom(config);
+  const build = buildCorpus({ chunking, corpus: corpusOptions });
   const corpus = build.pieces;
-  process.stderr.write(`corpus: ${corpus.length} chunks from \`${golden.corpus}\`\n`);
+  process.stderr.write(
+    `corpus: ${corpus.length} chunks from \`${golden.corpus}\`; ` +
+      `index.scope ${corpusOptions.scope}, index.includeTests ${corpusOptions.includeTests}; ` +
+      `${build.skipped.length} file(s) not indexed\n`,
+  );
+  // A skip that says nothing is the silent fallback `docs/SPEC.md` §4 forbids. Naming the
+  // reason once per class keeps the run honest without a page of pdf lines.
+  const skippedClasses = new Map<string, number>();
+  for (const notice of build.skipped) {
+    const kind = notice
+      .slice(notice.indexOf("skipped") + "skipped".length)
+      .replace(/^\s*—\s*/u, "")
+      .trim();
+    skippedClasses.set(kind, (skippedClasses.get(kind) ?? 0) + 1);
+  }
+  for (const [kind, count] of skippedClasses) process.stderr.write(`  ${count} x ${kind}\n`);
 
   let corpusVectors: readonly (readonly number[])[];
   let queryVectors: readonly (readonly number[])[];
@@ -448,19 +506,26 @@ async function main(): Promise<number> {
   const elapsed = Number(((Date.now() - started) / 1000).toFixed(1));
 
   const indexed = corpus.map((entry, index) => ({ path: entry.path, vector: corpusVectors[index] ?? [] }));
-  const perQuery = golden.queries.map((entry, index) => {
-    const ranked = rankFor(queryVectors[index] ?? [], indexed);
-    return {
-      id: entry.id,
-      query: entry.query,
-      expect: entry.expect,
-      ranked,
-      recall3: recalled(ranked, entry.expect, 3),
-      recall5: recalled(ranked, entry.expect, K_MAX),
-      rr: reciprocalRank(ranked, entry.expect),
-    };
-  });
-  const metrics = metricsFor(perQuery);
+  const rankOnce = (options: SearchOptions) => {
+    const startedRanking = process.hrtime.bigint();
+    const rows = golden.queries.map((entry, index) => {
+      const ranked = rankFor(queryVectors[index] ?? [], indexed, (path) => rankable(path, options));
+      return {
+        id: entry.id,
+        query: entry.query,
+        expect: entry.expect,
+        ranked,
+        recall3: recalled(ranked, entry.expect, 3),
+        recall5: recalled(ranked, entry.expect, K_MAX),
+        rr: reciprocalRank(ranked, entry.expect),
+      };
+    });
+    const ms = Number((Number(process.hrtime.bigint() - startedRanking) / 1e6).toFixed(1));
+    return { rows, metrics: metricsFor(rows), ms };
+  };
+  const run = rankOnce(searchOptions);
+  const perQuery = run.rows;
+  const metrics = run.metrics;
 
   const corpusNow = corpusIdentity(build, golden);
   process.stdout.write(
@@ -469,6 +534,39 @@ async function main(): Promise<number> {
       `os ${osRelease()}\n` +
       `queries ${golden.queries.length}, ${elapsed}s\n\n`,
   );
+
+  // The ranking half of the corpus decision (`docs/SPEC.md` §5): index the tests,
+  // then ask whether letting them appear in results helps or hurts. One corpus, one
+  // set of vectors — only the result filter differs, so the difference is readable.
+  if (compareRankTests) {
+    const withTests = searchOptions.rankTests ? run : rankOnce({ rankTests: true });
+    const withoutTests = searchOptions.rankTests ? rankOnce({ rankTests: false }) : run;
+    const row = (label: string, entry: { metrics: Metrics; ms: number }): string =>
+      `  ${label.padEnd(34)} recall@3 ${entry.metrics["recall@3"].toFixed(3)}  recall@5 ` +
+      `${entry.metrics["recall@5"].toFixed(3)}  mrr ${entry.metrics.mrr.toFixed(3)}  ` +
+      `rank ${entry.ms} ms\n`;
+    process.stdout.write(
+      "ranking policy — same corpus, same vectors, only the result filter differs:\n" +
+        row(`tests ranked   (search.rankTests ${searchOptions.rankTests ? "=" : "!="} true)`, withTests) +
+        row(`tests dropped  (search.rankTests ${searchOptions.rankTests ? "!=" : "="} true)`, withoutTests),
+    );
+    const lost = withTests.rows
+      .filter((entry, index) => entry.recall3 && !(withoutTests.rows[index]?.recall3 ?? false))
+      .map((entry) => entry.id);
+    const gained = withTests.rows
+      .filter((entry, index) => !entry.recall3 && (withoutTests.rows[index]?.recall3 ?? false))
+      .map((entry) => entry.id);
+    const moved = withTests.rows.flatMap((entry, index) => {
+      const alt = withoutTests.rows[index];
+      if (alt === undefined) return [];
+      const before = Number(entry.rr.toFixed(4));
+      const after = Number(alt.rr.toFixed(4));
+      return before === after ? [] : [`${entry.id} ${before.toFixed(3)} -> ${after.toFixed(3)}`];
+    });
+    if (lost.length > 0) process.stdout.write(`  out of the top 3 when tests are dropped: ${lost.join(", ")}\n`);
+    if (gained.length > 0) process.stdout.write(`  back in the top 3 when tests are dropped: ${gained.join(", ")}\n`);
+    if (moved.length > 0) process.stdout.write(`  rank changes: ${moved.join("; ")}\n`);
+  }
 
   const baseline = readBaseline(baselinePath);
   if (baseline === undefined) {
@@ -487,14 +585,26 @@ async function main(): Promise<number> {
         `  INPUTS CHANGED: ${baseline.corpus.files} files (${baseline.corpus.digest}) -> ` +
           `${corpusNow.files} (${corpusNow.digest}); the difference below is not a comparison\n`,
       );
-    } else if (
-      baseline.chunking !== undefined &&
-      (baseline.chunking.maxChars !== chunking.maxChars || baseline.chunking.overlapChars !== chunking.overlapChars)
-    ) {
-      process.stdout.write(
-        `  chunking ${baseline.chunking.maxChars}/${baseline.chunking.overlapChars} -> ` +
-          `${chunking.maxChars}/${chunking.overlapChars} on the same inputs\n`,
-      );
+    }
+    if (comparable) {
+      if (
+        baseline.chunking !== undefined &&
+        (baseline.chunking.maxChars !== chunking.maxChars ||
+          baseline.chunking.overlapChars !== chunking.overlapChars)
+      ) {
+        process.stdout.write(
+          `  chunking ${baseline.chunking.maxChars}/${baseline.chunking.overlapChars} -> ` +
+            `${chunking.maxChars}/${chunking.overlapChars} on the same inputs\n`,
+        );
+      }
+      if (baseline.ranking !== undefined && baseline.ranking.rankTests !== searchOptions.rankTests) {
+        process.stdout.write(
+          `  ranking ${baseline.ranking.rankTests ? "tests ranked" : "tests dropped"} -> ` +
+            `${searchOptions.rankTests ? "tests ranked" : "tests dropped"} on the same inputs\n`,
+        );
+      } else if (baseline.ranking === undefined) {
+        process.stdout.write("  baseline has no ranking policy (older format) — regenerate it to compare policies\n");
+      }
     }
     for (const name of METRICS) {
       const before = baseline.metrics[name];
@@ -576,6 +686,7 @@ async function main(): Promise<number> {
       model: identity.model,
       corpus: corpusNow,
       chunking,
+      ranking: { rankTests: searchOptions.rankTests },
       metrics,
       perQuery: perQueryRecord,
     };

@@ -2,8 +2,8 @@
   "version": 1,
   "corpus": "pi-rag",
   "thresholds": {
-    "recall@3": 0.72,
-    "recall@5": 0.82,
+    "recall@3": 0.68,
+    "recall@5": 0.8,
     "mrr": 0.61
   },
   "queries": [
