@@ -29,13 +29,15 @@
     "@libsql/client": "^0.18.0",
     "@tursodatabase/database": "^0.8.4",
     "@types/node": "^26.6.12",
+    "@vscode/tree-sitter-wasm": "^0.3.1",
     "markdownlint-cli2": "^0.25.0",
     "oxlint": "^1.98.0",
     "oxlint-tsgolint": "^7.1.2000",
     "prettier": "^3.10.3",
     "sqlite-vec": "^0.1.9",
     "typescript": "^7.1.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "web-tree-sitter": "^0.27.3"
   },
   "overrides": {
     "katex": "^0.18.2"

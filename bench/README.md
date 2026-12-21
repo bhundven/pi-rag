@@ -188,6 +188,50 @@ direction** from the primary corpus (there, dropping tests costs 7 and gains 4).
 that ranks tests can ever hit them, and both are misses either way. The setting is per workspace and
 this is the second measured direction; it is not a default to argue from.
 
+### Was the boundary worth it?
+
+`spike-boundaries.mts` in this directory is the cut #43 item 3 asked for: the same corpus, queries,
+model and vectors, with only the choice of cut differing. **The overlap has to be its own control**,
+because it moves these numbers by itself — the recorded baselines carry 200 characters of overlap and
+the boundary cut has none.
+
+Tree-sitter corpus (499 files, 50 queries):
+
+| cut | chunks | recall@3 | recall@5 | MRR |
+|---|---|---|---|---|
+| character window 2000/200 — the recorded baseline | 2,593 | 0.460 | 0.600 | 0.466 |
+| character window 2000/0 — control for the overlap | 2,395 | 0.480 | 0.560 | 0.461 |
+| node boundaries 2000/0 | 2,720 | 0.480 | 0.560 | 0.472 |
+
+pi-rag corpus (55 files, 50 queries, one tree, both runs):
+
+| cut | chunks | recall@3 | recall@5 | MRR |
+|---|---|---|---|---|
+| character window 2000/0 | 182 | 0.800 | 0.880 | 0.695 |
+| node boundaries 2000/0 | 196 | 0.800 | 0.860 | 0.676 |
+
+Against its own control, boundaries move **no query** at recall@3 on either corpus, `recall@5` by 0
+and −1 query, and MRR by +0.011 (0.55 of a query) and −0.019 (~1 query) — both below the ~2.5-query
+resolution of a 50-query set. On tree-sitter, four queries cross the top-3 line **in opposite
+directions**: `lexer-column` 0.17 → 1.00 and `node-types-json` 0.25 → 1.00 come in,
+`minimize-table` 1.00 → 0.14 and `external-scanner` 0.50 → 0.20 go out. A chunker that trades one
+query for another earns nothing and costs a parser. `docs/SPEC.md` §5 records the decision.
+
+Two things the spike asserts, because either would have biased the result silently:
+
+- **0 non-whitespace characters outside every chunk.** The first draft left anonymous tokens (`", "`,
+  `"||"`, `"!"`) between named siblings outside every chunk — 587 characters across the corpus. A cut
+  that loses text is a loss, not a cut.
+- **the same file set as the bench.** Both instruments exclude their own source; without that the
+  pi-rag corpus compared 56 files against 55 and the delta was unattributable.
+
+`web-tree-sitter` and `@vscode/tree-sitter-wasm` are **devDependencies**: `npm ci` provides them, the
+published package carries none of the 27 MB of grammars, and the gate lints this script — which it
+cannot do when the modules are absent, because the dynamic-import type degrades to `any`.
+`tree-sitter-wasms` does not load under web-tree-sitter 0.27, and `@vscode/tree-sitter-wasm` has no
+plain C grammar, so `.c`/`.h` are parsed with the C++ grammar; `.md`, `.json`, `.yaml`, `.py` have no
+grammar and keep the window.
+
 ### What this set can and cannot answer
 
 Labels name **files**, and the metric is file rank: a query is hit when any chunk of an expected file
