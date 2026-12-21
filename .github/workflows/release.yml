@@ -71,6 +71,10 @@ jobs:
         with:
           node-version: "26"
           cache: npm
+          # Writes .npmrc with the auth token for this scope. NODE_AUTH_TOKEN on
+          # its own gives npm no credentials and publish fails with ENEEDAUTH.
+          registry-url: https://npm.pkg.github.com
+          scope: "@bhundven"
 
       - run: npm ci
       - run: npm run typecheck
@@ -83,9 +87,9 @@ jobs:
         run: |
           # Proves the artefact publishes while npmjs is unreachable. Not a
           # consumer install path: GitHub Packages requires a token even for
-          # public packages.
-          npm config set @bhundven:registry https://npm.pkg.github.com
-          npm publish --registry https://npm.pkg.github.com
+          # public packages. setup-node wrote the .npmrc; the token comes from
+          # the environment.
+          npm publish
 
       - name: Publish to npmjs
         if: vars.NPM_PUBLISH_ENABLED == 'true'
