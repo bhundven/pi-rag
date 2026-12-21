@@ -12,3 +12,5 @@ ignored:
   # point release for a rule that adds no reproducibility the tag does not give.
   # Base images are kept current by Dependabot's docker ecosystem.
   - DL3008
+  # DL3041 is the same rule again for dnf, and the same answer.
+  - DL3041
