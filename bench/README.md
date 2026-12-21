@@ -225,10 +225,12 @@ Two things the spike asserts, because either would have biased the result silent
 - **the same file set as the bench.** Both instruments exclude their own source; without that the
   pi-rag corpus compared 56 files against 55 and the delta was unattributable.
 
-The dev-only tooling stays out of `package.json` — `npm i --no-save web-tree-sitter@0.27.3
-@vscode/tree-sitter-wasm@0.3.1`, which the script prints if it is missing. `tree-sitter-wasms` does not
-load under web-tree-sitter 0.27, and `@vscode/tree-sitter-wasm` has no plain C grammar, so `.c`/`.h`
-are parsed with the C++ grammar; `.md`, `.json`, `.yaml`, `.py` have no grammar and keep the window.
+`web-tree-sitter` and `@vscode/tree-sitter-wasm` are **devDependencies**: `npm ci` provides them, the
+published package carries none of the 27 MB of grammars, and the gate lints this script — which it
+cannot do when the modules are absent, because the dynamic-import type degrades to `any`.
+`tree-sitter-wasms` does not load under web-tree-sitter 0.27, and `@vscode/tree-sitter-wasm` has no
+plain C grammar, so `.c`/`.h` are parsed with the C++ grammar; `.md`, `.json`, `.yaml`, `.py` have no
+grammar and keep the window.
 
 ### What this set can and cannot answer
 
