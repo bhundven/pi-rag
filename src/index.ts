@@ -50,3 +50,13 @@ export {
   type ChunkOptions,
   type ContentKind,
 } from "./chunk/index.js";
+
+export {
+  StoreError,
+  openStore,
+  type ChunkRecord,
+  type SearchHit,
+  type Store,
+  type StoreErrorCode,
+  type StoreOptions,
+} from "./store/index.js";

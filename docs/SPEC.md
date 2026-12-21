@@ -724,9 +724,13 @@ API. Measured:
 fail, which cannot be detected without type information. `tsc` (7.1.2) still does typecheck.
 Removing 67 transitive packages from a security-sensitive toolchain is the larger win.
 
-**No runtime dependencies yet.** `dependencies` is empty on purpose: storage is a measured choice
-(§9), so the store is not installed until the comparison picks one. Dev dependencies carry the
-toolchain.
+**One runtime dependency, and it is the measured one.** `dependencies` holds `sqlite-vec` alone: storage is
+a measured choice (§9), so the store was not installed until the comparison picked it, and it is the
+only package the shipped tool needs at run time. The platform binaries arrive as `sqlite-vec`'s own
+optional dependencies (`sqlite-vec-linux-x64` and siblings); an install that skips optional
+dependencies has no extension, and `src/store/index.ts` reports that as a named `StoreError`
+(`extension-missing`) rather than as an empty result set. Dev dependencies carry the toolchain and the
+benchmarks.
 
 `npm audit` reports 4 low-severity advisories, all in `markdownlint → micromark-extension-math →
 katex`. They are lint-time only and never reach the shipped package. Dependabot watches them; do not
@@ -870,7 +874,8 @@ no vector support at all — no `F32_BLOB`, no `libsql_vector_idx`): 208 s to in
 constraint is required"* — so `pathHints`, `languageHints` and `fileExtensions` (#23) must over-fetch
 and post-filter, and a filtered search can return fewer than `k` results. #25's per-file cap makes
 over-fetching natural, but it has to over-fetch **enough**, and that is #23's implementation question,
-not a detail to discover in production.
+not a detail to discover in production. The same constraint cost a query rewrite in #18: a KNN query
+that joins `vec0` to the chunk table rejects `LIMIT` and accepts `k = ?`, which is the measured form.
 
 **Re-decide when a real corpus exceeds ~10⁴ chunks and p95 approaches the interactive budget.** At
 9,359 chunks the exact scan used 1% of it; the number that would change this is p95 in the hundreds of
