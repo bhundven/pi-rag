@@ -2,9 +2,9 @@
   "profile": "host",
   "model": "Qwen3-Embedding-0.6B-Q8_0.gguf",
   "corpus": {
-    "files": 53,
-    "chunks": 290,
-    "digest": "6f1ac1c70ea69232"
+    "files": 55,
+    "chunks": 294,
+    "digest": "36d72062402e8d32"
   },
   "chunking": {
     "maxChars": 2000,
