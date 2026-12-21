@@ -43,6 +43,7 @@ go green on their own.
 | "`gh pr checks` shows the PR's status" | after a bot push it can show the *previous* commit's suites | query the head commit's check-runs |
 | a merge conflict in a release PR means the changes disagree | it meant release-please had failed and never rebuilt the branch | read the last run's log before resolving by hand |
 | "lockfiles are excluded from the corpus" (`bench/README.md`, the module's own comment) | nothing excluded them: `isTextFile("package-lock.json")` was true, so 109 of 291 chunks (37%) of the corpus were a generated lockfile | a test that asserts the skip, beside the rule — the sentence had no code behind it and no test noticed |
+| "this number came from the stack the compose file describes" | the same compose file ran two different things. A Docker Desktop client container is a VM, so `/sys/class/drm` is the VM's and the bench printed `gpu: not visible` — nothing proved the model ran. The stub profile's client image was also a stale pre-`fedora:45` build the compose file no longer described | read the container's own markers before citing the number: `/run/.containerenv` vs `/.dockerenv`, `cat /etc/os-release`, `podman inspect … .Mounts .RW`, `docker image inspect … .Config.Entrypoint` |
 
 These were not the document "going stale by itself". In every case **a change was made and the record
 of it was not updated in the same pass** — settings applied through `gh api`, a dependency installed, a
@@ -56,6 +57,11 @@ no reason to doubt it.
 
 So: **update the record in the same pass as the change**, and when the change was made outside git,
 read the file back against the API afterwards rather than trusting that you remembered.
+
+A measurement has a version of this too. **The environment identifies itself; the number is only as
+trustworthy as that line.** The bench prints the model from `/props`, the sampled GPU load and the OS
+release for exactly this reason — read that header and name the runtime and image beside the number,
+instead of describing the stack you meant to run. Two runs of one compose file are two stacks.
 
 ## One fact, several records
 
