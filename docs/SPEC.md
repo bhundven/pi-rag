@@ -910,7 +910,7 @@ Options, cheapest first:
 1. **A token that is not `GITHUB_TOKEN`** — create a **fine-grained** PAT, save it as the secret
    `RELEASE_PLEASE_TOKEN`, and the workflow passes it as `token:`. PRs it opens then trigger
    workflows normally and the check appears on its own. The workflow already reads the secret and
-   falls back to `GITHUB_TOKEN`, so nothing else changes once it exists. **This is the correct fix.**
+   falls back to `GITHUB_TOKEN`. **This is the correct fix, and it is configured.**
 
    Fine-grained token settings — the minimum that works:
 
