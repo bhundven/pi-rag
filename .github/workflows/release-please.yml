@@ -10,10 +10,6 @@ permissions:
 
 jobs:
   release-please:
-    # release-please clones the repository itself; without this it hits the same
-    # SHA-256 checkout failure (actions/checkout#1843).
-    env:
-      GIT_DEFAULT_HASH: sha256
     runs-on: ubuntu-latest
     steps:
       - uses: googleapis/release-please-action@v4

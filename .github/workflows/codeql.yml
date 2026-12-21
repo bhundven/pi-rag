@@ -14,19 +14,12 @@ permissions:
 jobs:
   analyze:
     name: analyze
-    env:
-      GIT_DEFAULT_HASH: sha256
     runs-on: ubuntu-latest
     permissions:
       security-events: write
       contents: read
     steps:
-      # A push event can fire before the new ref is readable, which fails checkout with
-      # "couldn't find remote ref". Retry before giving up.
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 1
-        continue-on-error: false
 
       - uses: github/codeql-action/init@v4
         with:

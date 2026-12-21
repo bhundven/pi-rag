@@ -489,6 +489,34 @@ argument against approaches that were never taken. A reader has the diff.
 **Every commit must be independently testable.** If a commit cannot pass the local gate below on its
 own, it is not ready. This is what makes bisect useful and keeps a PR reviewable commit by commit.
 
+### Waiting for CI without polling
+
+Never `sleep` and re-check. GitHub has blocking and event-driven interfaces; use them.
+
+| need | command |
+|---|---|
+| wait for one workflow run | `gh run watch <id> --exit-status` — blocks, exits non-zero on failure |
+| wait for all checks on a PR | `gh pr checks <n> --watch --fail-fast --interval 10` |
+| **no polling at all** | `gh event listen --resource <pr-url> --event com.github.pull_request.check_suite.status.changed.v1` |
+| get the run id for a push | `gh run list --workflow <file>.yml --limit 1 --json databaseId --jq '.[0].databaseId'` |
+
+`gh event listen` is the only option that does not poll — it streams server-sent events and exits after
+the first one. Two caveats it states itself: *"Changes made before this point are not reported"*, so
+read current state first, and it is a preview that needs the account enabled for event subscriptions.
+
+`gh run watch --exit-status` still polls internally (3 s), but it is a single blocking command whose
+exit code is the result — so it belongs in a background job, not in a `sleep` loop.
+
+**Read the state before believing a summary.** `gh pr checks` reports the check suites already
+recorded, which may be the *previous* commit's when a bot has just pushed:
+
+```bash
+gh pr view <n> --json headRefOid --jq '.headRefOid'   # then query that commit's check-runs
+```
+
+The same staleness affects the "Code scanning alerts" settings card, which reflects *default setup*
+rather than a workflow file.
+
 ### Releases: release-please
 
 Configured in `release-please-config.json` and `.release-please-manifest.json`, driven by
@@ -802,21 +830,24 @@ The last two persist as `disabled` even though `PATCH` echoes the new value back
 tier-gated: try once from the repository Settings UI, and if it is unavailable there, leave it and
 do not keep retrying the API.
 
-**Every workflow must set `GIT_DEFAULT_HASH: sha256`.** This repository uses SHA-256 object ids,
-and `actions/checkout` runs `git init`, which defaults to SHA-1. A SHA-1 client fetching a SHA-256
-commit by id fails with a misleading error:
+**SHA-256 checkout needs `actions/checkout` >= v6.0.3.** This repository uses SHA-256 object ids.
+`actions/checkout` creates its local repository with `git init`, which defaults to SHA-1, so fetching
+a SHA-256 commit by id fails with a misleading error:
 
 ```text
 fatal: couldn't find remote ref 265d682b22e9...
 ```
 
-That happens on **every push event** (checkout fetches a commit id) and never on `pull_request`
-(checkout fetches a merge ref by name) — which is why the symptom looks intermittent and confusing.
-`GIT_DEFAULT_HASH: sha256` at job level makes `init` match the repository. Verified locally by
-reproducing the exact fetch.
+It happens on **every push event** (checkout fetches a commit id) and never on `pull_request`
+(checkout fetches a merge ref by name), which makes the symptom look intermittent.
 
-Upstream: `actions/checkout#1843` is **open** (reported 2024-08); two fixes (#2011, #2126) were
-closed and #1945 is still unmerged. Do not upgrade past this workaround until it lands.
+**Fixed upstream in v6.0.3** — "Fix checkout init for SHA-256 repositories" (#2439, merged
+2026-06-01). Verified in the source: v7 passes `--object-format=sha256` to `git init`; v5 has no
+reference to it. Workflows pin `@v7`, so **no workaround is needed**. If a workflow is ever pinned
+below v6.0.3, it needs `GIT_DEFAULT_HASH: sha256` in job `env` — that is the manual form of the same
+fix, not an alternative to it.
+
+Issue #1843 remains open and is not the fix to watch; #2439 is the one that landed.
 
 This also explains "Code scanning alerts: needs setup" on a repo where CodeQL is configured: the
 workflow was failing at checkout, so **no analysis ever ran on `main`**. Check

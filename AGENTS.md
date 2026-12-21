@@ -39,6 +39,20 @@ measurements and design belong in [`docs/SPEC.md`](docs/SPEC.md) — read that b
 
 `hadolint` and `yamllint` may not be installed locally; if missing, say so rather than skipping.
 
+## Waiting for CI
+
+**Never `sleep` and re-check.** Use a blocking command so the shell reports completion:
+
+```bash
+gh run watch <id> --exit-status          # blocks; non-zero if the run failed
+gh pr checks <n> --watch --fail-fast     # blocks until every check finishes
+gh event listen --resource <pr-url> \
+  --event com.github.pull_request.check_suite.status.changed.v1   # event-driven, no polling
+```
+
+Read the commit's own check-runs before trusting `gh pr checks` — after a bot push it can report the
+previous commit's results. See `docs/SPEC.md` §8.
+
 ## Testing
 
 - `npm test` — unit
