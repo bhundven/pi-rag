@@ -14,10 +14,21 @@ name: release
 on:
   release:
     types: [published]
+  # A `release` event runs the workflow **from the tag's commit**, so a fix to
+  # this file never applies to a tag that already exists. Dispatching from main
+  # against an existing tag is the only way to re-run assets for one.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build and publish, e.g. v0.1.1"
+        required: true
 
 permissions:
   contents: write
   packages: write
+
+env:
+  TAG: ${{ inputs.tag || github.event.release.tag_name }}
 
 jobs:
   assets:
@@ -26,7 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ env.TAG }}
 
       - uses: actions/setup-node@v7
         with:
@@ -54,7 +65,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload "${{ github.event.release.tag_name }}" \
+          gh release upload "$TAG" \
             "${{ steps.pack.outputs.file }}" SHA256SUMS --clobber
 
   publish:
@@ -65,7 +76,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ env.TAG }}
 
       - uses: actions/setup-node@v7
         with:
