@@ -27,7 +27,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // The built package, not the sources: Node's type stripping does not rewrite the
@@ -35,6 +35,7 @@ import { fileURLToPath } from "node:url";
 import { resolveConfig } from "../dist/config/index.js";
 import { chunk, chunkOptionsFrom } from "../dist/chunk/index.js";
 import { EmbeddingsError, embeddingsClientFrom } from "../dist/embed/index.js";
+import { isCorpusExcluded, isTextFile } from "../dist/corpus/index.js";
 
 export interface GoldenQuery {
   id: string;
@@ -93,7 +94,6 @@ interface Baseline {
   perQuery?: Record<string, BaselineEntry>;
 }
 
-const TEXT_FILE = /\.(ts|tsx|mts|cts|js|mjs|cjs|md|json|ya?ml|sh|py|c|h)$/u;
 const K_MAX = 5;
 
 const args = new Set(process.argv.slice(2));
@@ -250,13 +250,19 @@ export interface Piece {
  * Paths that must never enter the corpus: the golden set is the answer key, the
  * baseline is a recorded answer, and this script names every query in its own
  * source. Indexing any of them lets the answer outrank the answer.
+ *
+ * `bench/golden/` and `bench/baseline.json` are excluded by rule (see
+ * `corpus-scope.mts`), so pointing `BENCH_GOLDEN` or `BENCH_BASELINE` elsewhere
+ * cannot quietly put the answer key back into the corpus. `extra` only adds the
+ * paths this run named.
  */
-function excludedPaths(): Set<string> {
-  const excluded = new Set<string>();
+function excludedPaths(): (path: string) => boolean {
+  const extra: string[] = [];
   for (const path of [goldenPath, baselinePath, fileURLToPath(import.meta.url)]) {
-    excluded.add(relative(corpusRoot, path));
+    if (!path.startsWith(corpusRoot + sep)) continue;
+    extra.push(relative(corpusRoot, path));
   }
-  return excluded;
+  return (path) => isCorpusExcluded(path, extra);
 }
 
 export interface CorpusBuild {
@@ -270,8 +276,7 @@ export function buildCorpus(options: { maxChars: number; overlapChars: number })
   const listed = execFileSync("git", ["-C", corpusRoot, "ls-files"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const pieces: Piece[] = [];
   const files: { path: string; hash: string }[] = [];
-  for (const path of listed.split("\n").filter((entry) => TEXT_FILE.test(entry))) {
-    if (excluded.has(path)) continue;
+  for (const path of listed.split("\n").filter((entry) => isTextFile(entry) && !excluded(entry))) {
     let content: string;
     try {
       content = readFileSync(join(corpusRoot, path), "utf8");
@@ -475,7 +480,11 @@ async function main(): Promise<number> {
     // not an improvement, and a mean cannot say so.
     const recorded = comparable ? baseline.perQuery : undefined;
     if (recorded === undefined) {
-      process.stdout.write("  baseline has no per-query detail (older format) — regenerate it to name cases\n");
+      process.stdout.write(
+        comparable
+          ? "  baseline has no per-query detail (older format) — regenerate it to name cases\n"
+          : "  per query: not compared — the inputs changed, so no rank change is claimed\n",
+      );
     }
     const worse: string[] = [];
     const better: string[] = [];
@@ -493,7 +502,15 @@ async function main(): Promise<number> {
     if (fellOut.length > 0) process.stdout.write(`  fell out of the top ${K_MAX}: ${fellOut.join(", ")}\n`);
     if (worse.length > 0) process.stdout.write(`  ranked lower: ${worse.join("; ")}\n`);
     if (better.length > 0) process.stdout.write(`  ranked higher: ${better.join("; ")}\n`);
-    if (worse.length === 0 && better.length === 0 && fellOut.length === 0) {
+    // Only claim stability when the comparison actually ran. After INPUTS CHANGED
+    // `recorded` is undefined, so every entry is skipped and "no query changed
+    // rank" would report a fact nobody checked — a silent fallback reporting success.
+    if (
+      recorded !== undefined &&
+      worse.length === 0 &&
+      better.length === 0 &&
+      fellOut.length === 0
+    ) {
       process.stdout.write("  no query changed rank\n");
     }
   }

@@ -2,18 +2,18 @@
   "profile": "host",
   "model": "Qwen3-Embedding-0.6B-Q8_0.gguf",
   "corpus": {
-    "files": 50,
-    "chunks": 225,
-    "digest": "7817d26c7ebfaf75"
+    "files": 53,
+    "chunks": 290,
+    "digest": "6f1ac1c70ea69232"
   },
   "chunking": {
     "maxChars": 2000,
     "overlapChars": 200
   },
   "metrics": {
-    "recall@3": 0.7647,
-    "recall@5": 0.8824,
-    "mrr": 0.7071
+    "recall@3": 0.78,
+    "recall@5": 0.88,
+    "mrr": 0.6867
   },
   "perQuery": {
     "config-unknown-key": {
@@ -87,17 +87,182 @@
       "recall5": true
     },
     "ci-gate": {
-      "rr": 0.0714,
+      "rr": 0.0833,
       "recall3": false,
       "recall5": false
     },
     "commits": {
+      "rr": 0.5,
+      "recall3": true,
+      "recall5": true
+    },
+    "released-version": {
+      "rr": 0.125,
+      "recall3": false,
+      "recall5": false
+    },
+    "config-layer-precedence": {
+      "rr": 0.1667,
+      "recall3": false,
+      "recall5": false
+    },
+    "config-key-registry": {
       "rr": 1,
       "recall3": true,
       "recall5": true
     },
-    "quirk-store": {
-      "rr": 0,
+    "config-load-file": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "config-error-class": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "config-report-format": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "config-typo-suggestion": {
+      "rr": 0.5,
+      "recall3": true,
+      "recall5": true
+    },
+    "chunk-content-kind": {
+      "rr": 0.5,
+      "recall3": true,
+      "recall5": true
+    },
+    "chunk-options-from-config": {
+      "rr": 0.5,
+      "recall3": true,
+      "recall5": true
+    },
+    "embed-batch-planning": {
+      "rr": 0.5,
+      "recall3": true,
+      "recall5": true
+    },
+    "embed-token-estimate": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "config-url-invalid": {
+      "rr": 0.0435,
+      "recall3": false,
+      "recall5": false
+    },
+    "config-missing-value": {
+      "rr": 0.5,
+      "recall3": true,
+      "recall5": true
+    },
+    "embed-purpose": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "embed-error-codes": {
+      "rr": 0.25,
+      "recall3": false,
+      "recall5": true
+    },
+    "chunk-empty-file": {
+      "rr": 0.5,
+      "recall3": true,
+      "recall5": true
+    },
+    "chunk-overlap": {
+      "rr": 0.25,
+      "recall3": false,
+      "recall5": true
+    },
+    "embed-texts-per-request": {
+      "rr": 0.5,
+      "recall3": true,
+      "recall5": true
+    },
+    "test-chunk-assertions": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "test-config-tmpfile": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "test-embed-transport": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "test-version": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "release-assets": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "release-please-pr": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "dependency-review": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "dependabot-schedule": {
+      "rr": 0.5,
+      "recall3": true,
+      "recall5": true
+    },
+    "codeql-schedule": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "hadolint-config": {
+      "rr": 0.2,
+      "recall3": false,
+      "recall5": true
+    },
+    "store-choice": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "scheduling-preempt": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "describe-image-asks": {
+      "rr": 0.1429,
+      "recall3": false,
+      "recall5": false
+    },
+    "accessibility-commitments": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "security-private-report": {
+      "rr": 0.5,
+      "recall3": true,
+      "recall5": true
+    },
+    "pr-template": {
+      "rr": 0.125,
       "recall3": false,
       "recall5": false
     }

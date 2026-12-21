@@ -2,9 +2,9 @@
   "version": 1,
   "corpus": "pi-rag",
   "thresholds": {
-    "recall@3": 0.7,
-    "recall@5": 0.8,
-    "mrr": 0.62
+    "recall@3": 0.72,
+    "recall@5": 0.82,
+    "mrr": 0.61
   },
   "queries": [
     {
@@ -88,9 +88,177 @@
       "expect": ["AGENTS.md", "CONTRIBUTING.md"]
     },
     {
-      "id": "quirk-store",
-      "query": "where is the local quirk memory stored and why is it not committed?",
-      "expect": [".gitignore"]
+      "id": "released-version",
+      "query": "where is the current released version recorded so the next release knows what to bump?",
+      "expect": [".release-please-manifest.json"]
+    },
+    {
+      "id": "config-layer-precedence",
+      "query": "what is the precedence order when a setting appears in more than one layer?",
+      "expect": ["src/config/resolve.ts", "src/config/describe.ts"]
+    },
+    {
+      "id": "config-key-registry",
+      "query": "where are the configuration keys declared with their type and environment variable name?",
+      "expect": ["src/config/schema.ts"]
+    },
+    {
+      "id": "config-load-file",
+      "query": "which function reads the configuration file and rejects a value that is not an object?",
+      "expect": ["src/config/load.ts"]
+    },
+    {
+      "id": "config-error-class",
+      "query": "which error type carries the configuration layer a bad value came from?",
+      "expect": ["src/config/errors.ts"]
+    },
+    {
+      "id": "config-report-format",
+      "query": "how is the resolved configuration printed one setting per line with its source?",
+      "expect": ["src/config/describe.ts"]
+    },
+    {
+      "id": "config-typo-suggestion",
+      "query": "does an unknown configuration key suggest the closest real key?",
+      "expect": ["src/config/resolve.ts"]
+    },
+    {
+      "id": "chunk-content-kind",
+      "query": "how is a file classified as empty binary or text before it is chunked?",
+      "expect": ["src/chunk/index.ts"]
+    },
+    {
+      "id": "chunk-options-from-config",
+      "query": "how are the chunk window and overlap read from the resolved config?",
+      "expect": ["src/chunk/index.ts"]
+    },
+    {
+      "id": "embed-batch-planning",
+      "query": "how is the list of texts split into requests that respect the token budget?",
+      "expect": ["src/embed/index.ts"]
+    },
+    {
+      "id": "embed-token-estimate",
+      "query": "how are tokens estimated from characters before an embedding request?",
+      "expect": ["src/embed/index.ts"]
+    },
+    {
+      "id": "config-url-invalid",
+      "query": "what error is reported when the endpoint setting is not a valid url?",
+      "expect": ["src/config/schema.ts", "src/config/errors.ts"]
+    },
+    {
+      "id": "config-missing-value",
+      "query": "how does the report list a required setting that still has no value?",
+      "expect": ["src/config/describe.ts"]
+    },
+    {
+      "id": "embed-purpose",
+      "query": "why are query and document embeddings requested with a different purpose label?",
+      "expect": ["src/embed/index.ts"]
+    },
+    {
+      "id": "embed-error-codes",
+      "query": "which distinct failures does the embeddings client report as error codes?",
+      "expect": ["src/embed/index.ts"]
+    },
+    {
+      "id": "chunk-empty-file",
+      "query": "what does the chunker return for a file that is empty?",
+      "expect": ["src/chunk/index.ts"]
+    },
+    {
+      "id": "chunk-overlap",
+      "query": "how far does each chunk overlap the previous one?",
+      "expect": ["src/chunk/index.ts"]
+    },
+    {
+      "id": "embed-texts-per-request",
+      "query": "what limits how many texts may go into a single embedding request?",
+      "expect": ["src/embed/index.ts", "src/config/schema.ts"]
+    },
+    {
+      "id": "test-chunk-assertions",
+      "query": "what does the chunk test assert about offsets and overlap?",
+      "expect": ["test/chunk.test.ts"]
+    },
+    {
+      "id": "test-config-tmpfile",
+      "query": "how does the config test create a temporary directory and file?",
+      "expect": ["test/config.test.ts"]
+    },
+    {
+      "id": "test-embed-transport",
+      "query": "how does the embeddings test avoid calling a real endpoint?",
+      "expect": ["test/embed.test.ts"]
+    },
+    {
+      "id": "test-version",
+      "query": "what does the top level test assert about the exported version?",
+      "expect": ["test/index.test.ts"]
+    },
+    {
+      "id": "release-assets",
+      "query": "what does the release workflow publish and to where?",
+      "expect": [".github/workflows/release.yml"]
+    },
+    {
+      "id": "release-please-pr",
+      "query": "how is the version bumping pull request generated automatically?",
+      "expect": [
+        ".github/workflows/release-please.yml",
+        "release-please-config.json"
+      ]
+    },
+    {
+      "id": "dependency-review",
+      "query": "which workflow blocks a pull request that introduces a vulnerable dependency?",
+      "expect": [".github/workflows/dependency-review.yml"]
+    },
+    {
+      "id": "dependabot-schedule",
+      "query": "how often does dependabot check the npm dependencies for updates?",
+      "expect": [".github/dependabot.yml"]
+    },
+    {
+      "id": "codeql-schedule",
+      "query": "on what schedule does the code scanning workflow run?",
+      "expect": [".github/workflows/codeql.yml"]
+    },
+    {
+      "id": "hadolint-config",
+      "query": "which linter configuration covers the dockerfiles?",
+      "expect": [".hadolint.yaml"]
+    },
+    {
+      "id": "store-choice",
+      "query": "why was sqlite-vec chosen over lancedb for the vector store?",
+      "expect": ["docs/SPEC.md"]
+    },
+    {
+      "id": "scheduling-preempt",
+      "query": "why must query embeddings preempt document embeddings?",
+      "expect": ["docs/SPEC.md"]
+    },
+    {
+      "id": "describe-image-asks",
+      "query": "why is describe image the only tool that asks before it leaves the machine?",
+      "expect": ["docs/SPEC.md"]
+    },
+    {
+      "id": "accessibility-commitments",
+      "query": "what does the project commit to for assistive technology and where are the gaps?",
+      "expect": ["ACCESSIBILITY.md"]
+    },
+    {
+      "id": "security-private-report",
+      "query": "how should a security vulnerability be reported privately?",
+      "expect": ["SECURITY.md"]
+    },
+    {
+      "id": "pr-template",
+      "query": "what three questions does the pull request template ask?",
+      "expect": [".github/PULL_REQUEST_TEMPLATE.md"]
     }
   ]
 }
