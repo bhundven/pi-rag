@@ -112,6 +112,28 @@ Three shipped in one session:
 A fallback is fine when it is loud and named. A fallback that produces plausible output in place of
 the real thing costs hours, because nothing points at the cause.
 
+## Status in prose is a record nothing can check
+
+Every status sentence in this repository was correct when written and wrong within a session.
+
+| the sentence | how it aged |
+|---|---|
+| `SPEC.md` §11: two settings "disabled — API refuses the change" | still true, but stated as live state with no way to tell |
+| `SPEC.md` §11: "Remaining red, all one cause: no `package-lock.json`" | the lockfile landed; the paragraph read as a current defect |
+| `SPEC.md` §13: `test:pi` "not yet implemented" | correct, and it has to be edited again the day it exists |
+| `AGENTS.md`: "`npm run test:pi` does not exist yet" | a warning in the file loaded every turn, about a state that expires |
+| `test/e2e/README.md`: "the client image does not build yet" | same fact in a second place, so two edits to one change |
+
+None of these drifted because someone was careless. They drifted because **prose is the wrong medium
+for a value that changes**, and there is no check that can fail when it goes stale.
+
+The rule that follows: **three media, three jobs.** A decision and its evidence are prose, because they
+stop changing. What is left and what is next is the tracker, which is edited in place. What the
+configuration *is* is a check that reads it back, because only a check can notice.
+
+A status table in a document has none of the three: it is not a decision, nothing updates it, and
+nothing verifies it.
+
 ## The retrospective
 
 End every session by writing down:

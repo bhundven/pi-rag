@@ -20,10 +20,10 @@ docker compose -f compose.e2e.yaml --profile stub up -d stub-embed stub-rerank s
 podman compose --profile stub -f compose.e2e.yaml up -d stub-embed stub-rerank stub-chat
 ```
 
-The **client image does not build yet** — `Dockerfile.e2e` copies `package.json` and `src/`, which
-land with the first implementation. Bringing up the whole stack therefore fails with
-`"/package.json": not found` until then. Start the stub services by name, as above, until the
-project exists.
+The **client image and the suite are issue #32.** `Dockerfile.e2e` copies `package.json` and `src/`,
+which land with the first implementation, so the whole stack cannot come up until then — start the
+stub services by name, as above. Live status is on the
+[board](https://github.com/users/bhundven/projects/4), not in this file.
 
 ## Stub profile — the default, and what CI runs
 

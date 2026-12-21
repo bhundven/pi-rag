@@ -5,13 +5,15 @@ wiki, and a quirk memory — running against local models over an OpenAI-compati
 
 ## Status
 
-Pre-implementation. The build specification is [`docs/SPEC.md`](docs/SPEC.md); the end-to-end test
-stack already exists at [`test/e2e/`](test/e2e/).
+Pre-implementation. **What is built, what is next and what is left live on the [project
+board](https://github.com/users/bhundven/projects/4)** — this file does not track it. The build
+specification is [`docs/SPEC.md`](docs/SPEC.md); the end-to-end stack is at [`test/e2e/`](test/e2e/).
 
 ## Start here
 
 | document | what it is |
 |---|---|
+| [project board](https://github.com/users/bhundven/projects/4) | the plan: status, priority and what is left. Issues hold the acceptance criteria |
 | [`docs/SPEC.md`](docs/SPEC.md) | the build spec: measured facts, decisions, build order, definition of done |
 | [`test/e2e/README.md`](test/e2e/README.md) | the containerised e2e stack, with two profiles |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | setup, the check gate, commit and PR conventions |

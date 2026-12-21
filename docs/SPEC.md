@@ -595,9 +595,9 @@ Two layers, same commands, so a local failure predicts a CI failure:
 | lint: yaml | `actionlint` + `yamllint .github/` | same |
 | format | `prettier --check` on code and config | same |
 | unit | `vitest --run` | same, node matrix |
-| pi harness | `test:pi` — **not yet implemented** | same |
-| e2e | `test:e2e` (stub profile) | same, no GPU |
-| security | `scripts/codeql-local.sh` | `github/codeql-action`, `security-and-quality` |
+| pi harness | `test:pi` (#33) | same |
+| e2e | `test:e2e` (stub profile, #32) | same, no GPU |
+| security | `scripts/codeql-local.sh` (#34 — missing) | `github/codeql-action`, `security-and-quality` |
 
 Every gate above is one command that runs identically in both places. A gate that only works in CI
 is not a gate, and a gate that only works locally is not a check.
@@ -783,13 +783,26 @@ this tool has one machine and no daemon budget.
 
 The repo is live: `github.com/bhundven/pi-rag`, public, default branch `main`, pushed.
 
-Everything described below is **live**, and each item was verified through the API rather than
-assumed — several were believed configured and were not. The order of this section is the order they
-were established in, not their importance.
+**This section states the decision and the reason. It does not record live state**, because a setting
+applied through the API leaves no diff and a table of "live" values drifts without anything noticing
+— it happened repeatedly, and [`LESSONS.md`](LESSONS.md) keeps the evidence. Read a value
+back before relying on it:
+
+```bash
+gh api repos/bhundven/pi-rag/branches/main/protection \
+  --jq '{required: .required_status_checks.contexts, admins: .enforce_admins.enabled,
+         strict: .required_status_checks.strict, linear: .required_linear_history.enabled}'
+gh api repos/bhundven/pi-rag --jq '.security_and_analysis'
+gh repo view bhundven/pi-rag \
+  --json squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,deleteBranchOnMerge,hasWiki,hasDiscussions
+```
+
+Outstanding settings work is tracked in #15; #38 turns these reads into a check that fails on drift,
+which is the durable fix.
 
 ### Branch protection and merge settings
 
-Live state, verified via API:
+Expected rules, and why each is set this way:
 
 | rule | value | why |
 |---|---|---|
@@ -822,7 +835,7 @@ are both off, so the only way to merge is a squash, and a squash always lands on
 
 ### Security and quality
 
-**Live now, verified via API:**
+Expected settings — read back with the command above. What is still outstanding is #36:
 
 | setting | state |
 |---|---|
@@ -832,8 +845,8 @@ are both off, so the only way to merge is a squash, and a squash always lands on
 | Dependabot security updates | **enabled** |
 | private vulnerability reporting | **enabled** |
 | CodeQL (workflow) | running; an analysis has uploaded |
-| `secret_scanning_validity_checks` | **disabled — API refuses the change** |
-| `secret_scanning_non_provider_patterns` | **disabled — API refuses the change** |
+| `secret_scanning_validity_checks` | **disabled — API refuses the change** (#36) |
+| `secret_scanning_non_provider_patterns` | **disabled — API refuses the change** (#36) |
 
 The last two persist as `disabled` even though `PATCH` echoes the new value back. Treat them as
 tier-gated: try once from the repository Settings UI, and if it is unavailable there, leave it and
@@ -862,35 +875,23 @@ This also explains "Code scanning alerts: needs setup" on a repo where CodeQL is
 workflow was failing at checkout, so **no analysis ever ran on `main`**. Check
 `gh run list --workflow codeql.yml` before believing the settings card.
 
-**Verified after the fix:** `codeql` on a `push` succeeded for the first time and produced an
-analysis on `refs/heads/main` — the card should stop saying "needs setup" once that is indexed.
-
-**Consequence for pull requests:** with `check` required, **no PR can merge until `package.json` and a
-lockfile exist** — including a Dependabot actions bump that touches no code. It fails on
-`Dependencies lock file is not found`, which has nothing to do with the change. Three ways out while
-bootstrapping:
-
-1. leave the PR open; it goes green once the lockfile lands (the honest option);
-2. close it — Dependabot reopens after the first lockfile.
-
-There is no admin bypass any more: `enforce_admins` is `true`.
-
-Do not add `continue-on-error` to make it pass. A required check that is allowed to fail is not a
-check.
-
-**Remaining red, all one cause:** `check` fails at `actions/setup-node` because there is no
-`package-lock.json` to cache, and `release-please` fails with *"Missing required file:
-package.json"*. Both go green with the first implementation. `dependency-review` needs a dependency
-graph, which also needs `package.json`.
+**No admin bypass:** `enforce_admins` is `true`, and a required check that is allowed to fail is not
+a check — do not add `continue-on-error` to make a red step pass.
 
 **CodeQL** — `.github/workflows/codeql.yml`, language `javascript-typescript`, query suite
-`security-and-quality`, matching `scripts/codeql-local.sh` (§8). A local run with a different suite
-reports clean on code CI rejects.
+`security-and-quality`, matching the local script that §8 requires (missing today: #34). A local run
+with a different suite reports clean on code CI rejects.
 
-**Dependency review** — `actions/dependency-review-action` on pull requests. Needs a dependency
-graph, so it only passes once `package.json` exists.
+**Dependency review** — `actions/dependency-review-action` on pull requests, against the committed
+lockfile.
 
 **Dependabot** — `.github/dependabot.yml`, npm and GitHub Actions, grouped monthly.
+
+**The bootstrap phase is over, and its failures are history, not current defects.** Until
+`package.json` and a lockfile landed, no PR could merge — `check` failed at `actions/setup-node` on the
+missing cache key and `release-please` on the missing manifest — so several checks were red for a
+reason unrelated to their change. The evidence is in [`LESSONS.md`](LESSONS.md); it is not repeated
+here, where it would read as a live status.
 
 ### Release pull requests and required checks
 
@@ -1161,36 +1162,38 @@ rest can follow.
 
 ## 12. Build order
 
-Each step is independently testable and leaves the tool more useful than before.
+Each step is independently testable and leaves the tool more useful than before. **Tracking lives in
+GitHub, not here**: every step is a sub-issue of the implementation epic (#17), which carries the
+definition of done and the current state. The numbers below are issue numbers.
 
-1. Config
-2. Chunking — pure, test first
-3. Embeddings client — with the dimension check that catches a silently wrong model
+1. Config — #14
+2. Chunking — pure, test first — #19
+3. Embeddings client — with the dimension check that catches a silently wrong model — #20
 4. **Store evaluation** — benchmark the candidates (§9) on the fixture corpus and record the
    numbers. This is a step, not a spike: without it the first implementation inherits the incumbent
-   by default and the comparison never happens.
-5. Store — the measured winner, behind a `types` interface so it stays replaceable
-6. Indexer — walk, chunk, embed, write; git-diff driven
-7. Keyword index — persisted
-8. Retrieval — vector + keyword fusion, per-file cap, adjacent merge, declaration boost
-9. `search_semantic` — **first milestone: it replaces the MCP server for a real task**
-10. `get_file_skeleton` — tree-sitter
-11. `find_usages`
-12. `wiki_graph` / `wiki_lint`
-13. Quirks
-14. **Scheduling policy** (§6) — needs 6 and 9 to exist first
-15. `describe_image` — the only tool that leaves the machine, so the only one that asks
+   by default and the comparison never happens. — #21
+5. Store — the measured winner, behind a `types` interface so it stays replaceable — #18
+6. Indexer — walk, chunk, embed, write; git-diff driven — #22
+7. Keyword index — persisted — #24
+8. Retrieval — vector + keyword fusion, per-file cap, adjacent merge, declaration boost — #25
+9. `search_semantic` — **first milestone: it replaces the MCP server for a real task** — #23
+10. `get_file_skeleton` — tree-sitter — #28
+11. `find_usages` — #27
+12. `wiki_graph` / `wiki_lint` — #26
+13. Quirks — #29
+14. **Scheduling policy** (§6) — needs 6 and 9 to exist first — #30
+15. `describe_image` — the only tool that leaves the machine, so the only one that asks — #31
 
 ## 13. Definition of done
 
 - `search_semantic` returns useful results on a workspace the agent has never seen, and a miss is
   visible in the output (file, lines, score) rather than silent.
-- `npm run bench:retrieval` prints a **difference**, not just a score. *(Not yet implemented.)*
+- `npm run bench:retrieval` prints a **difference**, not just a score (#35).
   `recall@5 0.88 -> 0.92 (+0.04)`, with **lost cases named** — a change that gains four and loses a
   different four is not an improvement, and an average hides exactly that.
 - The gate exits non-zero when recall drops below the threshold the set declares.
-- `npm run test:pi` passes against the real CLI. *(Not yet implemented: the script does not exist,
-  so `npm run check` does not run it. Add the script in the same commit as the tests.)*
+- `npm run test:pi` passes against the real CLI (#33: the script does not exist yet, so `npm run
+  check` does not run it — add the script in the same commit as the tests).
 - `npm run check` passes locally: typecheck, every linter in the table (§8), unit, pi harness,
   e2e (stub profile), codeql. **The same commands run in CI** — a local pass predicts a CI pass.
 - Every file type in the repository has a linter, and adding a new file type adds its linter in the
