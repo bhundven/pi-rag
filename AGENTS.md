@@ -11,17 +11,21 @@ measurements and design belong in [`docs/SPEC.md`](docs/SPEC.md) — read that b
 
 ## Non-negotiables
 
-1. **`npm run check` before every commit.** It must pass on its own, so a bisect stays meaningful.
+1. **Every change goes through a pull request — never push to `main`.** Branch from `origin/main`,
+   open a PR, let `check` pass, squash-merge. `main` is protected against direct pushes, so this is
+   enforced rather than expected. A docs-only edit is still a PR: the point is that `main` is always
+   a sequence of reviewed, checked commits.
+2. **`npm run check` before every commit.** It must pass on its own, so a bisect stays meaningful.
    The same commands run in CI; if they differ, fix the difference.
-2. **Every file type has a linter.** Adding a new file type adds its linter in the same commit.
+3. **Every file type has a linter.** Adding a new file type adds its linter in the same commit.
    Never lint with a tool's defaults — commit the config.
-3. **Ask before adding a tool or dependency.** Three runtime dependencies maximum; developer tools
+4. **Ask before adding a tool or dependency.** Three runtime dependencies maximum; developer tools
    are separate but still need a reason.
-4. **Measure, do not assume.** A claim about performance, ranking or correctness needs a number in
+5. **Measure, do not assume.** A claim about performance, ranking or correctness needs a number in
    the same change. If it cannot be measured here, record it as an open question.
-5. **Conventional Commits, small and blunt.** One concern per commit. PR text says what changed and
+6. **Conventional Commits, small and blunt.** One concern per commit. PR text says what changed and
    why it matters — nothing else.
-6. **A worktree per branch, cut from `origin/main`** — never from another branch, because PRs are
+7. **A worktree per branch, cut from `origin/main`** — never from another branch, because PRs are
    squash-merged and the original commits are not ancestors. Prune merged branches with the merged
    PR head list, not `git branch --merged` (it cannot see squash merges). See SPEC §8.
 

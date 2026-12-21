@@ -64,7 +64,13 @@ jobs:
           hadolint --version && actionlint --version && yamllint --version
 
       - name: lint (docker)
-        run: hadolint Dockerfile* test/e2e/Dockerfile*
+        # nullglob: an unmatched `Dockerfile*` would stay literal and hadolint
+        # would fail on a path that does not exist.
+        run: |
+          shopt -s nullglob
+          files=(Dockerfile* test/e2e/Dockerfile*)
+          if [ ${#files[@]} -eq 0 ]; then echo "no Dockerfiles"; exit 0; fi
+          hadolint "${files[@]}"
 
       - name: lint (workflows)
         run: actionlint -color
