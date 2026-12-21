@@ -21,13 +21,13 @@
     "build": "tsc -p tsconfig.build.json",
     "prepack": "npm run build",
     "package:verify": "node --experimental-strip-types scripts/verify-package.mts",
-    "bench:retrieval": "npm run build && node --experimental-strip-types scripts/bench-retrieval.mts"
+    "bench:retrieval": "npm run build && node --experimental-strip-types scripts/bench-retrieval.mts",
+    "bench:store": "npm run build && node --experimental-strip-types scripts/bench-store.mts"
   },
   "devDependencies": {
     "@lancedb/lancedb": "^0.42.1",
     "@tursodatabase/database": "^0.8.4",
     "@types/node": "^26.6.12",
-    "embedded-vector-db": "^0.0.4",
     "markdownlint-cli2": "^0.25.0",
     "oxlint": "^1.98.0",
     "oxlint-tsgolint": "^7.1.2000",
@@ -68,8 +68,5 @@
   "publishConfig": {
     "access": "public",
     "provenance": true
-  },
-  "allowScripts": {
-    "hnswlib-node@3.0.0": true
   }
 }

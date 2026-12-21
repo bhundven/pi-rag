@@ -36,14 +36,14 @@ import { resolveConfig } from "../dist/config/index.js";
 import { chunk, chunkOptionsFrom } from "../dist/chunk/index.js";
 import { EmbeddingsError, embeddingsClientFrom } from "../dist/embed/index.js";
 
-interface GoldenQuery {
+export interface GoldenQuery {
   id: string;
   query: string;
   /** Files that answer the query. Any of them counts as a hit. */
   expect: string[];
 }
 
-interface GoldenSet {
+export interface GoldenSet {
   version: number;
   corpus: string;
   /** Fail the run when a metric lands below its floor. */
@@ -51,7 +51,7 @@ interface GoldenSet {
   queries: GoldenQuery[];
 }
 
-interface Metrics {
+export interface Metrics {
   "recall@3": number;
   "recall@5": number;
   mrr: number;
@@ -239,7 +239,7 @@ function cosine(a: readonly number[], b: readonly number[]): number {
  * decides the corpus; the window comes from config, so changing a setting moves
  * these numbers rather than being invisible to them.
  */
-interface Piece {
+export interface Piece {
   path: string;
   start: number;
   end: number;
@@ -259,7 +259,7 @@ function excludedPaths(): Set<string> {
   return excluded;
 }
 
-interface CorpusBuild {
+export interface CorpusBuild {
   pieces: Piece[];
   /** Every included file with a content hash, chunked or not. */
   files: { path: string; hash: string }[];
@@ -327,7 +327,7 @@ export function metricsFor(perQuery: readonly { recall3: boolean; recall5: boole
   };
 }
 
-interface ServerIdentity {
+export interface ServerIdentity {
   line: string;
   model: string;
 }
