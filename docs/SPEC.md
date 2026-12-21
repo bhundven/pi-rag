@@ -794,6 +794,18 @@ workflow was failing at checkout, so **no analysis ever ran on `main`**. Check
 **Verified after the fix:** `codeql` on a `push` succeeded for the first time and produced an
 analysis on `refs/heads/main` — the card should stop saying "needs setup" once that is indexed.
 
+**Consequence for pull requests:** with `check` required, **no PR can merge until `package.json` and a
+lockfile exist** — including a Dependabot actions bump that touches no code. It fails on
+`Dependencies lock file is not found`, which has nothing to do with the change. Three ways out while
+bootstrapping:
+
+1. leave the PR open; it goes green once the lockfile lands (the honest option);
+2. merge with an admin bypass — `enforce_admins` is `false`, so only you can;
+3. close it, and Dependabot reopens after the first lockfile.
+
+Do not add `continue-on-error` to make it pass. A required check that is allowed to fail is not a
+check.
+
 **Remaining red, all one cause:** `check` fails at `actions/setup-node` because there is no
 `package-lock.json` to cache, and `release-please` fails with *"Missing required file:
 package.json"*. Both go green with the first implementation. `dependency-review` needs a dependency
