@@ -1,0 +1,273 @@
+{
+  "profile": "host",
+  "model": "Qwen3-Embedding-0.6B-Q8_0.gguf",
+  "corpus": {
+    "files": 499,
+    "chunks": 2593,
+    "digest": "5ca0eb1fde20e546"
+  },
+  "chunking": {
+    "maxChars": 2000,
+    "overlapChars": 200
+  },
+  "ranking": {
+    "rankTests": true
+  },
+  "metrics": {
+    "recall@3": 0.46,
+    "recall@5": 0.6,
+    "mrr": 0.4663
+  },
+  "perQuery": {
+    "included-ranges": {
+      "rr": 0.0217,
+      "recall3": false,
+      "recall5": false
+    },
+    "error-recovery": {
+      "rr": 0.125,
+      "recall3": false,
+      "recall5": false
+    },
+    "changed-ranges": {
+      "rr": 0.2,
+      "recall3": false,
+      "recall5": true
+    },
+    "lexer-column": {
+      "rr": 0.2,
+      "recall3": false,
+      "recall5": true
+    },
+    "wasm-parser-runtime": {
+      "rr": 0.0625,
+      "recall3": false,
+      "recall5": false
+    },
+    "tree-cursor": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "incremental-reparse": {
+      "rr": 0.25,
+      "recall3": false,
+      "recall5": true
+    },
+    "abi-compatibility": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "query-syntax": {
+      "rr": 0.0123,
+      "recall3": false,
+      "recall5": false
+    },
+    "query-predicates": {
+      "rr": 0.0476,
+      "recall3": false,
+      "recall5": false
+    },
+    "grammar-precedence": {
+      "rr": 0.2,
+      "recall3": false,
+      "recall5": true
+    },
+    "external-scanner": {
+      "rr": 0.3333,
+      "recall3": true,
+      "recall5": true
+    },
+    "grammar-corpus-tests": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "grammar-schema": {
+      "rr": 0.125,
+      "recall3": false,
+      "recall5": false
+    },
+    "grammar-json-load": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "extract-tokens": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "expand-repeats": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "token-case-folding": {
+      "rr": 0.1429,
+      "recall3": false,
+      "recall5": false
+    },
+    "lexer-nfa": {
+      "rr": 0.0034,
+      "recall3": false,
+      "recall5": false
+    },
+    "lex-table": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "parse-table-conflicts": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "token-conflicts": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "minimize-table": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "node-types-json": {
+      "rr": 0.25,
+      "recall3": false,
+      "recall5": true
+    },
+    "render-parser-c": {
+      "rr": 0.125,
+      "recall3": false,
+      "recall5": false
+    },
+    "generator-js-engine": {
+      "rr": 0.1111,
+      "recall3": false,
+      "recall5": false
+    },
+    "cli-parse-stat": {
+      "rr": 0.3333,
+      "recall3": true,
+      "recall5": true
+    },
+    "cli-test-runner": {
+      "rr": 0.0714,
+      "recall3": false,
+      "recall5": false
+    },
+    "cli-fuzz-edits": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "cli-wasm-language": {
+      "rr": 0.0833,
+      "recall3": false,
+      "recall5": false
+    },
+    "cli-generate-abi": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "cli-init-config": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "cli-highlight-html": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "cli-build": {
+      "rr": 0.025,
+      "recall3": false,
+      "recall5": false
+    },
+    "rust-language-abi": {
+      "rr": 0.25,
+      "recall3": false,
+      "recall5": true
+    },
+    "rust-utf16": {
+      "rr": 0.1429,
+      "recall3": false,
+      "recall5": false
+    },
+    "rust-build-script": {
+      "rr": 0.0769,
+      "recall3": false,
+      "recall5": false
+    },
+    "rust-wasmtime": {
+      "rr": 0.1111,
+      "recall3": false,
+      "recall5": false
+    },
+    "web-language-load": {
+      "rr": 0.5,
+      "recall3": true,
+      "recall5": true
+    },
+    "web-edit": {
+      "rr": 0.0164,
+      "recall3": false,
+      "recall5": false
+    },
+    "highlight-injection": {
+      "rr": 0.125,
+      "recall3": false,
+      "recall5": false
+    },
+    "tags-code-nav": {
+      "rr": 0.5,
+      "recall3": true,
+      "recall5": true
+    },
+    "contributing-sanitizers": {
+      "rr": 0.5,
+      "recall3": true,
+      "recall5": true
+    },
+    "lldb-pretty-printers": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "ci-sanitize": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "ci-wasm-exports": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "release-backport": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "fixture-external-tokens": {
+      "rr": 0.0037,
+      "recall3": false,
+      "recall5": false
+    },
+    "fixture-reserved-words": {
+      "rr": 0.2,
+      "recall3": false,
+      "recall5": true
+    },
+    "wasm-memcpy": {
+      "rr": 0.1667,
+      "recall3": false,
+      "recall5": false
+    }
+  }
+}

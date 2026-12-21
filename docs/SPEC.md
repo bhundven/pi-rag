@@ -247,9 +247,10 @@ predate them." *Implemented with #23, which must not add a watcher.*
 window and flagged tree-sitter boundaries as an unmeasured open question. You are already building
 tree-sitter for `get_file_skeleton`, so the marginal cost is low. **Adopt it, and prove it with the
 benchmark**: if recall@5 and MRR do not move on the golden set, keep the simple window and record
-why. Do not ship it on intuition. *Open — the comparison needs `bench:retrieval` (#35), so #19 ships
-the simple window; if spike #43 later shows a gain, the tree-sitter chunker is a new issue, not a
-rewrite of the one that exists.*
+why. Do not ship it on intuition. *Open — #43 item 3 is the comparison, and the syntax-variety golden
+set it needs is `bench/golden/tree-sitter.json` (#68). #19 ships the simple window meanwhile; if the
+comparison shows a gain, the tree-sitter chunker is a new issue, not a rewrite of the one that
+exists.*
 
 **Chunk enrichment (per-chunk LLM description): reject for now.** It costs an extra model call per
 chunk at index time — on a shared GPU that is exactly the load we are trying to reduce — and its
@@ -321,7 +322,13 @@ stable across runs:
 | key | default | why |
 |---|---|---|
 | `index.includeTests` | `true` | the benefit is the answer `find_usages` gives, which is #27's measurement to make, so it is recorded here as an **open question** rather than a result; the cost is measured in `bench/README.md`. |
-| `search.rankTests` | `true` | 3 more queries found at recall@3 by the case counts above. A repository where tests drown out source can turn it off and keep the index whole, which is what "index tests, keep them out of ranking if that helps" asked for. Here it does not help. |
+| `search.rankTests` | `true` | 3 more queries at recall@3 on this repository, and **5 fewer** on tree-sitter's — a per-workspace setting with a measured direction on each corpus, not a default that generalises. A repository where tests drown out source can turn it off and keep the index whole. |
+
+**The direction reverses on the second corpus.** tree-sitter's tests are about a third of its indexed
+files, and dropping them from ranking gains five queries at recall@3 while losing none — the opposite
+of the case counts above. So `search.rankTests: true` is the answer for the repository this tool is
+developed against, measured, and a workspace whose tests crowd out source should measure its own set
+(`bench/README.md`).
 
 ## 6. Scheduling — a new requirement, and the reason for this section
 
@@ -1352,4 +1359,7 @@ definition of done and the current state. The numbers below are issue numbers.
   on `message.role` does not find it; only the model sees it as user-role. Verified in spike #42, and
   written down with the rest of the harness contract in [`test/pi/README.md`](../test/pi/README.md).
 - **Recall@5 saturates on a small corpus.** MRR and recall@3 still move, so report those when
-  judging a ranking change; recall@5 can only detect regressions.
+  judging a ranking change; recall@5 can only detect regressions. **Each golden set declares its own
+  size and floors** — the pi-rag set and the tree-sitter corpus are separate instruments
+  ([`bench/README.md`](../bench/README.md)), and a metric from the one is not comparable with the
+  other.

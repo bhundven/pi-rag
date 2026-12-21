@@ -31,7 +31,7 @@ that fails on noise; a floor further away lets a real regression through.
 |---|---|---|---|
 | recall@3 | 0.740 | 0.68 | 3 queries |
 | recall@5 | 0.860 | 0.80 | 3 queries |
-| mrr | 0.665 | 0.61 | ~3 queries |
+| mrr | 0.675 | 0.61 | ~3 queries |
 
 **A query that cannot pass is worse than no query.** One label expected `.gitignore`, which is
 extensionless and outside the indexed scope below, so it could never be satisfied. It was replaced
@@ -129,15 +129,102 @@ new files are still untracked produces a baseline that describes a tree without 
 cleanly and then reports `INPUTS CHANGED` for the very commit that added it. Stage first, then
 regenerate, then commit.
 
-## A second corpus
+## A second corpus, and its own answer key
 
-`BENCH_CORPUS` names the repository to index and `BENCH_GOLDEN` names its set, so a corpus with real
-syntax variety needs no code change — only a golden file beside this one.
+`BENCH_CORPUS` names the repository to index, `BENCH_GOLDEN` names its answer key and `BENCH_BASELINE`
+the run recorded against them, so a corpus with real syntax variety needs no code change — only a
+golden file beside this one. `~/Models/test/tree-sitter` is that corpus (in scope since #47 added
+`.rs`) and `golden/tree-sitter.json` is the set written against it (#68).
 
-The candidate that motivated it, `~/Models/test/tree-sitter`, is in scope since #47 added `.rs`:
-706 tracked files of JavaScript, Rust and grammar test corpora. What that corpus still lacks is the
-**set** — queries and labels written against it — which is #68 and not a change here; a set written
-today would measure whatever ranks first rather than a labelled answer.
+Three things about it are worth knowing before reading its numbers:
+
+- **The corpus scope bites differently here.** Of 706 tracked files the bench indexes the types
+  `TEXT_FILE` names — Rust, C and C headers, JavaScript and TypeScript, Markdown, JSON, YAML, shell,
+  Python. The 115 `.txt` grammar corpora, the `.toml`/`.nix`/`.zig` files and the extensionless files
+  are out, and the run prints the count per reason instead of measuring a corpus smaller than the one
+  it names.
+- **Its answers are regions of very large files.** `lib/binding_rust/lib.rs` is 4,159 lines and
+  `crates/cli/src/test.rs` is 3,462, so a query's answer is often one function among a hundred. That
+  is the property #43 item 3 needs: where the cut falls inside a file decides whether the chunk that
+  answers the question exists at all.
+- **The set is fifty queries**, the same quantum as the primary set: one flipped query is 2.0 points,
+  and the chunk-window comparison in `docs/SPEC.md` §4 moved recall@3 by 5.9 — at `N = 17` the effect
+  and one query were the same size. At 50 it is three. The floors are the same rule as above, measured
+  minus three flipped queries, because the size is the same.
+
+| metric | measured | floor | headroom |
+|---|---|---|---|
+| recall@3 | 0.460 | 0.40 | 3 queries |
+| recall@5 | 0.600 | 0.54 | 3 queries |
+| mrr | 0.466 | 0.41 | ~3 queries |
+
+The floors are `0.06` below the measured recall — three of fifty queries — and `0.05` below the
+measured MRR, truncated rather than rounded so a floor never climbs into the headroom it was derived
+from.
+
+**This set does not saturate at five the way the primary one does.** `recall@5 0.60` against
+`recall@3 0.46` leaves fourteen queries found by rank 5 and missed by rank 3, where the pi-rag set has
+three. At 499 files a fifth place still carries information, so `recall@5` is a metric to read on this
+corpus rather than only a floor to fail.
+
+**Most of what this corpus misses, it misses to its own tests.** Nine of the fifty queries are answered
+at rank 1 by a test file, and eight of the twenty-seven misses lost rank 1 to one (`parser_test.rs`,
+`query_test.rs`, `query.test.ts`) — the trade-off `search.rankTests` measures on the primary corpus,
+larger here because tree-sitter's tests are about a third of its indexed files. Read this set with
+`--compare-rank-tests` before concluding anything from a chunking change: a policy that hides tests
+moves the ranking as well as the metric.
+
+Measured, same corpus and the same vectors, only the result filter differing:
+
+| policy | recall@3 | recall@5 | MRR |
+|---|---|---|---|
+| tests ranked (`search.rankTests: true`) | 0.460 | 0.600 | 0.466 |
+| tests dropped | 0.560 | 0.700 | 0.535 |
+
+Five queries come back when tests are dropped — `error-recovery`, `lexer-column`,
+`incremental-reparse`, `rust-language-abi`, `rust-utf16` — and none are lost, which is the **opposite
+direction** from the primary corpus (there, dropping tests costs 7 and gains 4). Two of the fifty
+(`fixture-external-tokens`, `fixture-reserved-words`) are themselves under `test/`, so only a run
+that ranks tests can ever hit them, and both are misses either way. The setting is per workspace and
+this is the second measured direction; it is not a default to argue from.
+
+### What this set can and cannot answer
+
+Labels name **files**, and the metric is file rank: a query is hit when any chunk of an expected file
+is in the top 3. That is the right instrument for the question #43 item 3 asks — the same queries and
+the same labels, ranked twice, with only the choice of cut differing. It is *not* an instrument for
+"did the chunker put the right function in the chunk", because no label names a region. A change that
+only reorders chunks inside the answer file is invisible here, so a null result means "no movement at
+file rank", not "identical chunks".
+
+### Running it
+
+```bash
+PODMAN_COMPOSE_PROVIDER=/usr/bin/podman-compose \
+  podman compose -f test/e2e/compose.e2e.yaml --profile host run --rm \
+  -v "$PWD":/src \
+  -v "$HOME/Models/test/tree-sitter":/corpus:ro \
+  -e BENCH_CORPUS=/corpus \
+  -e BENCH_GOLDEN=/src/bench/golden/tree-sitter.json \
+  -e BENCH_BASELINE=/src/bench/baseline.tree-sitter.json \
+  -e BENCH_PROFILE=host \
+  -e PI_RAG_EMBED_BASE_URL=http://127.0.0.1:8100/v1 \
+  -e PI_RAG_EMBED_MODEL=qwen3-embedding \
+  -e PI_RAG_EMBED_DIMENSION=1024 \
+  pi-e2e-host sh -c 'cd /src && npm run bench:retrieval'
+```
+
+The checkout is mounted because the bench builds `dist/` and the client image installs no
+dependencies; the corpus is mounted read-only beside it, outside the checkout, so the answer key and
+its baseline stay in this repository while `git ls-files` still reads the corpus's own git metadata.
+Check the mount modes rather than assuming them: `podman inspect <id> --format '{{range
+.Mounts}}{{.Source}} {{.Destination}} rw={{.RW}}{{println}}{{end}}'` must show `/corpus … rw=false`.
+
+**Use podman for a recorded number.** The same command under Docker Desktop runs, but its client
+container is a VM, so `/sys/class/drm` belongs to that VM and the bench prints `gpu: not visible`. A
+run with no hardware load behind it is a smoke test, not a measurement (`test/e2e/README.md` step 4),
+and the two runtimes hold separate builds of the same image, so a number has to name which produced
+it. The numbers above came from podman: `gpu: mean 96%, max 98%, 1689 samples`.
 
 ## Profiles and platforms
 
