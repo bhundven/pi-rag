@@ -1,6 +1,15 @@
 {
   "profile": "host",
   "model": "Qwen3-Embedding-0.6B-Q8_0.gguf",
+  "corpus": {
+    "files": 50,
+    "chunks": 224,
+    "digest": "b844c4ae519d0efe"
+  },
+  "chunking": {
+    "maxChars": 2000,
+    "overlapChars": 200
+  },
   "metrics": {
     "recall@3": 0.7647,
     "recall@5": 0.8824,
