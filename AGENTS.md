@@ -22,6 +22,8 @@ produced, in [`docs/LESSONS.md`](docs/LESSONS.md).
    never lint with a tool's defaults.
 4. **Ask before adding a tool or dependency.** Three runtime dependencies maximum; developer tools
    are separate but still need a reason.
+   **Update the documentation in the same change** — a `gh api` setting, a `dnf install` or a version
+   bump leaves no diff, so nothing reminds you afterwards and the docs keep the old value.
 5. **Measure, do not assume.** A claim about performance, ranking or correctness needs a number in
    the same change. If it cannot be measured, record it as an open question.
 6. **Conventional Commits, small and blunt.** One concern per commit. PR text says what changed and
