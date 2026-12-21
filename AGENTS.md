@@ -35,6 +35,10 @@ not the prose.
 - **A document must not state what is not yet built.** If a doc says "not yet implemented", that is a
   bug: link the issue instead. Status tables in prose went stale after every change; that is why they
   are gone.
+- **Work named in a comment is not tracked work.** An issue comment, a review reply or a PR thread that
+  says "this also needs X" has filed nothing. File X in the same pass, or say explicitly that it is
+  deferred. Spike #43's thread said the golden set must grow and no ticket existed for it until #68.
+  The same failure as status in prose, one level up: prose in a thread is not a plan.
 
 ## Non-negotiables
 
