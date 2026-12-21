@@ -56,6 +56,10 @@ not the prose.
    as an open question.
 6. **Conventional Commits, small and blunt.** One concern per commit. PR text says what changed and
    why — nothing else.
+7. **Never `git reset --hard`.** It is not a way to revert or fix a change; it is how state is lost.
+   Revert with `git revert` once a commit is shared, `git commit --amend` or `git switch -c` while it
+   is local, and fix forward otherwise. `--soft` is fine. Blanket discards (`git checkout -- .`,
+   `git clean -fdx`) and moving `main`'s ref need asking first.
 
 ## Commands
 
