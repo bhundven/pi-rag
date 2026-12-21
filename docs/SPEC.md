@@ -893,11 +893,28 @@ not run workflows for pull requests opened with `GITHUB_TOKEN`, to prevent recur
 release-please uses that token by default, so its PR sits permanently `BLOCKED`. Three ways out, in
 order of how much they cost:
 
-1. **A token that is not `GITHUB_TOKEN`** — create a fine-grained PAT with `contents: write` and
-   `pull-requests: write` on this repository, save it as the secret `RELEASE_PLEASE_TOKEN`, and the
-   workflow passes it as `token:`. PRs it opens then trigger workflows normally and the check
-   appears on its own. The workflow already reads the secret and falls back to `GITHUB_TOKEN`, so
-   nothing else changes once it exists. **This is the correct fix.**
+1. **A token that is not `GITHUB_TOKEN`** — create a **fine-grained** PAT, save it as the secret
+   `RELEASE_PLEASE_TOKEN`, and the workflow passes it as `token:`. PRs it opens then trigger
+   workflows normally and the check appears on its own. The workflow already reads the secret and
+   falls back to `GITHUB_TOKEN`, so nothing else changes once it exists. **This is the correct fix.**
+
+   Fine-grained token settings — the minimum that works:
+
+   | setting | value |
+   |---|---|
+   | Repository access | **Only select repositories** → this repository |
+   | **Contents** | **Read and write** — branch, commit, tag, release |
+   | **Pull requests** | **Read and write** — open and update the release PR |
+   | Metadata | Read-only — mandatory, added automatically |
+
+   **`Issues: write` is not required**, even though `release-please-action`'s README lists it in the
+   workflow example. Verified: with only `contents` and `pull-requests` in the workflow, the action
+   still labelled its PR `autorelease: pending`, because labelling a pull request is covered by the
+   pull-requests scope.
+
+   Nothing else is needed: no `workflows` scope (release-please does not touch workflow files), and
+   no organisation-level approval for a personal account. Fine-grained tokens expire — set a
+   reminder for the renewal, or the release job starts failing silently on the next release.
 2. **Dispatch the check onto the release branch** — no secret needed. The dispatch run checks out
    that branch and reports against the same commit the PR points at, so branch protection sees it:
 
