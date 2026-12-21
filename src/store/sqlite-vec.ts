@@ -183,12 +183,14 @@ export async function openSqliteVecStore(
   const selectIdsByPath = db.prepare("SELECT id FROM chunks WHERE path = ?");
   const countRows = db.prepare("SELECT COUNT(*) AS n FROM chunks");
   const vectorKnn = db.prepare(
-    `SELECT c.key AS key, c.path AS path, c.start AS start, c.end AS end, v.distance AS distance
+    `SELECT c.key AS key, c.path AS path, c.start AS start, c.end AS end,
+            c.start_line AS start_line, c.end_line AS end_line, v.distance AS distance
        FROM vec v JOIN chunks c ON c.id = v.rowid
       WHERE v.embedding MATCH ? AND k = ? ORDER BY v.distance`,
   );
   const keywordRank = db.prepare(
-    `SELECT c.key AS key, c.path AS path, c.start AS start, c.end AS end, bm25(fts) AS rank
+    `SELECT c.key AS key, c.path AS path, c.start AS start, c.end AS end,
+            c.start_line AS start_line, c.end_line AS end_line, bm25(fts) AS rank
        FROM fts JOIN chunks c ON c.id = fts.rowid
       WHERE fts MATCH ? ORDER BY rank LIMIT ?`,
   );
@@ -201,6 +203,8 @@ export async function openSqliteVecStore(
     path: stringField(row, "path"),
     start: numberField(row, "start"),
     end: numberField(row, "end"),
+    startLine: numberField(row, "start_line"),
+    endLine: numberField(row, "end_line"),
     score,
   });
 
