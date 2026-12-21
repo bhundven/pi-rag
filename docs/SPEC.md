@@ -919,7 +919,23 @@ Options, cheapest first:
    | Repository access | **Only select repositories** → this repository |
    | **Contents** | **Read and write** — branch, commit, tag, release |
    | **Pull requests** | **Read and write** — open and update the release PR |
+   | **Workflows** | **Read and write** — see below; required while the release range touches `.github/workflows/` |
    | Metadata | Read-only — mandatory, added automatically |
+
+   **`Workflows: write` is not obvious and it bites.** `changelog-type: github` calls
+   `POST /releases/generate-notes`, whose own permission list says only "Contents (write)". But
+   GitHub adds a condition:
+
+   > If the commit identified by `target_commitish` … adds or modifies any file under
+   > `.github/workflows/` relative to the repository's default branch, the authenticating token must
+   > be authorized to modify workflows. … Fine-grained access tokens … also need the "Workflows"
+   > repository permission (write). The `GITHUB_TOKEN` available to GitHub Actions cannot be
+   > authorized for this.
+
+   Any release whose range includes a workflow change therefore fails with
+   `Resource not accessible by personal access token`. Under `GITHUB_TOKEN` the same call fails and is
+   tolerated, so the problem only appears once a PAT is used. Grant **Workflows: read and write**, or
+   keep workflow edits out of the release range.
 
    **`Issues: write` is not required**, even though `release-please-action`'s README lists it in the
    workflow example. Verified: with only `contents` and `pull-requests` in the workflow, the action
