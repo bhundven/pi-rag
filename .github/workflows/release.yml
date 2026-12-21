@@ -14,19 +14,33 @@ name: release
 on:
   release:
     types: [published]
+  # A `release` event runs the workflow **from the tag's commit**, so a fix to
+  # this file never applies to a tag that already exists. Dispatching from main
+  # against an existing tag is the only way to re-run assets for one.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build and publish, e.g. v0.1.1"
+        required: true
 
 permissions:
   contents: write
   packages: write
 
+env:
+  TAG: ${{ inputs.tag || github.event.release.tag_name }}
+
 jobs:
   assets:
     name: assets
     runs-on: ubuntu-latest
+    # A dispatch from a branch would run that branch's copy of this file. Only
+    # the default branch may rebuild a release.
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ env.TAG }}
 
       - uses: actions/setup-node@v7
         with:
@@ -54,7 +68,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload "${{ github.event.release.tag_name }}" \
+          gh release upload "$TAG" \
             "${{ steps.pack.outputs.file }}" SHA256SUMS --clobber
 
   publish:
@@ -65,7 +79,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ env.TAG }}
 
       - uses: actions/setup-node@v7
         with:
@@ -89,6 +103,13 @@ jobs:
           # consumer install path: GitHub Packages requires a token even for
           # public packages. setup-node wrote the .npmrc; the token comes from
           # the environment.
+          version=$(node -p "require('./package.json').version")
+          # Registries refuse to overwrite a version, so a rebuild after a
+          # successful publish must skip rather than fail. Say so out loud.
+          if npm view "@bhundven/pi-rag@${version}" version >/dev/null 2>&1; then
+            echo "@bhundven/pi-rag@${version} is already published; skipping"
+            exit 0
+          fi
           npm publish
 
       - name: Publish to npmjs

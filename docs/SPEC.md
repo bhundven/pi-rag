@@ -974,6 +974,30 @@ Options, cheapest first:
 Do not solve this by removing `check` from the required list, and do not add a bypass rule for the
 bot: the version bump is the change most worth gating, since it publishes.
 
+### Rebuilding a release
+
+A `release` event runs the workflow **from the tag's commit**, so a fix to the release workflow never
+applies to a tag that already exists. `workflow_dispatch` with a `tag` input is the only way to run
+the current workflow against an old tag:
+
+```bash
+gh workflow run release.yml --ref main -f tag=v0.1.1
+```
+
+Constrained on purpose, because a rebuild writes to a published release:
+
+- **The tag is the only input.** The version comes from `package.json` at that tag, so a dispatch
+  cannot publish a version the tag does not declare.
+- **Only `main` may dispatch**, so a branch cannot run its own copy of the workflow.
+- **Publish is idempotent** — a registry refuses to overwrite a version, so the step checks first and
+  reports "already published" rather than failing on the thing it exists to verify.
+
+**Tags are protected**, which is what makes the above safe: ruleset `Protect release tags` blocks
+`update` and `deletion` of `refs/tags/v*` with no bypass actors. Without it, a tag could be repointed
+at a different tree and rebuilt, and a user running `sha256sum -c SHA256SUMS` would confirm a payload
+the tag never contained — a checksum shipped beside the artefact only helps if the ref it came from is
+immutable.
+
 ### Artefacts and registries
 
 Three channels, and they are not interchangeable.
