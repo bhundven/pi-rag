@@ -36,14 +36,14 @@ import { resolveConfig } from "../dist/config/index.js";
 import { chunk, chunkOptionsFrom } from "../dist/chunk/index.js";
 import { EmbeddingsError, embeddingsClientFrom } from "../dist/embed/index.js";
 
-interface GoldenQuery {
+export interface GoldenQuery {
   id: string;
   query: string;
   /** Files that answer the query. Any of them counts as a hit. */
   expect: string[];
 }
 
-interface GoldenSet {
+export interface GoldenSet {
   version: number;
   corpus: string;
   /** Fail the run when a metric lands below its floor. */
@@ -51,7 +51,7 @@ interface GoldenSet {
   queries: GoldenQuery[];
 }
 
-interface Metrics {
+export interface Metrics {
   "recall@3": number;
   "recall@5": number;
   mrr: number;
@@ -102,15 +102,15 @@ const corpusRoot = process.env["BENCH_CORPUS"] ?? process.cwd();
 const goldenPath = process.env["BENCH_GOLDEN"] ?? join(corpusRoot, "bench/golden/pi-rag.json");
 const baselinePath = process.env["BENCH_BASELINE"] ?? join(corpusRoot, "bench/baseline.json");
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isStringArray(value: unknown): value is string[] {
+export function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((entry) => typeof entry === "string");
 }
 
-function isFiniteNumber(value: unknown): value is number {
+export function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
@@ -119,7 +119,7 @@ function fail(message: string): never {
   throw new Error(message);
 }
 
-function readGolden(path: string): GoldenSet {
+export function readGolden(path: string): GoldenSet {
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (!isRecord(parsed)) fail(`${path}: not a JSON object`);
   const queries = parsed["queries"];
@@ -153,7 +153,7 @@ function readGolden(path: string): GoldenSet {
   };
 }
 
-function readBaseline(path: string): Baseline | undefined {
+export function readBaseline(path: string): Baseline | undefined {
   if (!existsSync(path)) return undefined;
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (!isRecord(parsed)) fail(`${path}: not a JSON object`);
@@ -203,14 +203,14 @@ function readBaseline(path: string): Baseline | undefined {
 }
 
 /** The process environment without an assertion. */
-function environment(): Record<string, string | undefined> {
+export function environment(): Record<string, string | undefined> {
   const copy: Record<string, string | undefined> = {};
   for (const [name, value] of Object.entries(process.env)) copy[name] = value;
   return copy;
 }
 
 /** The OS release, so a number names the stack it was produced on. */
-function osRelease(): string {
+export function osRelease(): string {
   try {
     const text = readFileSync("/etc/os-release", "utf8");
     const match = /^PRETTY_NAME="?(.*?)"?$/mu.exec(text);
@@ -239,7 +239,7 @@ function cosine(a: readonly number[], b: readonly number[]): number {
  * decides the corpus; the window comes from config, so changing a setting moves
  * these numbers rather than being invisible to them.
  */
-interface Piece {
+export interface Piece {
   path: string;
   start: number;
   end: number;
@@ -259,13 +259,13 @@ function excludedPaths(): Set<string> {
   return excluded;
 }
 
-interface CorpusBuild {
+export interface CorpusBuild {
   pieces: Piece[];
   /** Every included file with a content hash, chunked or not. */
   files: { path: string; hash: string }[];
 }
 
-function buildCorpus(options: { maxChars: number; overlapChars: number }): CorpusBuild {
+export function buildCorpus(options: { maxChars: number; overlapChars: number }): CorpusBuild {
   const excluded = excludedPaths();
   const listed = execFileSync("git", ["-C", corpusRoot, "ls-files"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const pieces: Piece[] = [];
@@ -286,7 +286,7 @@ function buildCorpus(options: { maxChars: number; overlapChars: number }): Corpu
   return { pieces, files };
 }
 
-function corpusIdentity(build: CorpusBuild, golden: GoldenSet): CorpusIdentity {
+export function corpusIdentity(build: CorpusBuild, golden: GoldenSet): CorpusIdentity {
   const hash = createHash("sha256");
   for (const file of build.files.toSorted((left, right) => left.path.localeCompare(right.path))) {
     hash.update(`file:${file.path}:${file.hash}\n`);
@@ -298,25 +298,25 @@ function corpusIdentity(build: CorpusBuild, golden: GoldenSet): CorpusIdentity {
   return { files: build.files.length, chunks: build.pieces.length, digest: hash.digest("hex").slice(0, 16) };
 }
 
-function rankFor(queryVector: readonly number[], corpus: readonly { path: string; vector: readonly number[] }[]) {
+export function rankFor(queryVector: readonly number[], corpus: readonly { path: string; vector: readonly number[] }[]) {
   return corpus
     .map((entry) => ({ path: entry.path, score: cosine(queryVector, entry.vector) }))
     .toSorted((left, right) => right.score - left.score);
 }
 
 /** recall@k = does any chunk of an expected file appear in the top k. */
-function recalled(ranked: readonly { path: string }[], expected: readonly string[], k: number): boolean {
+export function recalled(ranked: readonly { path: string }[], expected: readonly string[], k: number): boolean {
   const top = new Set(ranked.slice(0, k).map((entry) => entry.path));
   return expected.some((path) => top.has(path));
 }
 
-function reciprocalRank(ranked: readonly { path: string }[], expected: readonly string[]): number {
+export function reciprocalRank(ranked: readonly { path: string }[], expected: readonly string[]): number {
   const wanted = new Set(expected);
   const position = ranked.findIndex((entry) => wanted.has(entry.path));
   return position === -1 ? 0 : 1 / (position + 1);
 }
 
-function metricsFor(perQuery: readonly { recall3: boolean; recall5: boolean; rr: number }[]): Metrics {
+export function metricsFor(perQuery: readonly { recall3: boolean; recall5: boolean; rr: number }[]): Metrics {
   const count = perQuery.length || 1;
   const mean = (pick: (entry: { recall3: boolean; recall5: boolean; rr: number }) => number): number =>
     perQuery.reduce((sum, entry) => sum + pick(entry), 0) / count;
@@ -327,13 +327,13 @@ function metricsFor(perQuery: readonly { recall3: boolean; recall5: boolean; rr:
   };
 }
 
-interface ServerIdentity {
+export interface ServerIdentity {
   line: string;
   model: string;
 }
 
 /** The model and context the endpoint reports — a different model is a different claim. */
-async function serverIdentity(): Promise<ServerIdentity> {
+export async function serverIdentity(): Promise<ServerIdentity> {
   const baseUrl = process.env["PI_RAG_EMBED_BASE_URL"] ?? "";
   if (baseUrl === "") return { line: "model: unknown (no endpoint configured)", model: "unknown" };
   const root = baseUrl.replace(/\/v1\/?$/u, "");
@@ -353,7 +353,7 @@ async function serverIdentity(): Promise<ServerIdentity> {
 }
 
 /** GPU busy percent, sampled while the run works. An absent path means "not visible here". */
-function startGpuSampler(): { stop: () => string } {
+export function startGpuSampler(): { stop: () => string } {
   const samples: number[] = [];
   let target: string | undefined;
   const timer = setInterval(() => {
@@ -540,11 +540,13 @@ async function main(): Promise<number> {
   return failed.length > 0 ? 1 : 0;
 }
 
-try {
-  process.exit(await main());
-} catch (error) {
+if (import.meta.main) {
   // Exit 2 means the run could not answer at all, which must not be mistaken for
   // a regression: exit 1 is the gate saying the numbers are below the floor.
-  process.stderr.write(`bench: could not complete: ${error instanceof Error ? error.message : String(error)}\n`);
-  process.exit(2);
+  try {
+    process.exit(await main());
+  } catch (error) {
+    process.stderr.write(`bench: could not complete: ${error instanceof Error ? error.message : String(error)}\n`);
+    process.exit(2);
+  }
 }
