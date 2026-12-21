@@ -147,7 +147,8 @@ facts, where lexical overlap is already precise.
 - **Unit** — pure functions, injected clock and model calls. Cheap enough to mutation-check.
 - **pi harness** — the real CLI, the real extension, a stub provider answering `streamSimple`
   itself, throwaway agent/session dirs, assertions on the session JSONL. **The only automated layer
-  that can see what pi does with a return value.**
+  that can see what pi does with a return value.** The spike that proved it runs headless recorded
+  what it can and cannot assert in [`test/pi/README.md`](../test/pi/README.md); the script is #33.
 - **Dogfood** — the installed build in a real session. A measurement, not a test.
 
 The previous version shipped quirk injection with **900 passing unit tests** and still wrote its
@@ -1212,5 +1213,8 @@ definition of done and the current state. The numbers below are issue numbers.
 - **The injected quirk block arrives as a user-role message *after* the prompt**, not before.
   Anything reading "the last user message" sees the block, not what the user typed. The pi harness
   caught this; unit tests did not.
+  In the session file it is a top-level `custom_message` entry with no `message` field, so a filter
+  on `message.role` does not find it; only the model sees it as user-role. Verified in spike #42, and
+  written down with the rest of the harness contract in [`test/pi/README.md`](../test/pi/README.md).
 - **Recall@5 saturates on a small corpus.** MRR and recall@3 still move, so report those when
   judging a ranking change; recall@5 can only detect regressions.
