@@ -34,8 +34,16 @@ export const TEXT_FILE =
 /** Relative to the corpus root. Never corpus: a recorded answer is not an input. */
 export const NEVER_CORPUS = ["bench/baseline.json"] as const;
 
-/** Directory prefixes, relative to the corpus root. Every golden set is an answer key. */
-export const NEVER_CORPUS_DIRS = ["bench/golden/"] as const;
+/**
+ * Directory prefixes, relative to the corpus root.
+ *
+ * `bench/` is the **instrument, not the corpus**: the golden sets (answer keys), the recorded
+ * baseline, and this directory's own README. Leaving it indexed made the benchmark circular —
+ * editing `bench/README.md` changed the corpus, so a documentation fix moved `recall@5` by a query
+ * (0.880 -> 0.860) and invalidated the baseline that the same commit had just recorded. An
+ * instrument cannot be part of the thing it measures.
+ */
+export const NEVER_CORPUS_DIRS = ["bench/", "bench/golden/"] as const;
 
 /**
  * True when a corpus-relative path must not be indexed.

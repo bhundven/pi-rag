@@ -53,8 +53,12 @@ them.
   (38%)** of this corpus before it was measured; removing it halved index time (45.9 s → 21.7 s) and
   changed **no metric and no rank**, so it is an index-cost problem rather than a ranking one.
 
-**The answer key is excluded by rule, not by path.** `bench/golden/` and `bench/baseline.json` are
-never corpus, whatever `BENCH_GOLDEN` or `BENCH_BASELINE` point at. Pointing them at a file outside
+**The whole `bench/` directory is excluded: it is the instrument, not the corpus.** A benchmark that
+indexes its own README is circular — editing this file changed the corpus and moved `recall@5` by a
+query (0.880 -> 0.860), invalidating the baseline the same commit had just recorded.
+
+Inside it, the golden sets are answer keys and `bench/baseline.json` is a recorded answer, and neither
+is ever corpus whatever `BENCH_GOLDEN` or `BENCH_BASELINE` point at. Pointing them at a file outside
 the corpus used to un-exclude the real golden set, which then entered the corpus as text and changed
 the chunk count. That is measured in the tests, not just asserted.
 

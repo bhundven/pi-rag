@@ -1,10 +1,10 @@
 {
-  "profile": "host",
+  "profile": "unspecified",
   "model": "Qwen3-Embedding-0.6B-Q8_0.gguf",
   "corpus": {
-    "files": 55,
-    "chunks": 294,
-    "digest": "36d72062402e8d32"
+    "files": 54,
+    "chunks": 291,
+    "digest": "ef9150182ebf5fb5"
   },
   "chunking": {
     "maxChars": 2000,
