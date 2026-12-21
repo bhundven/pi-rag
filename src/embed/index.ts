@@ -384,8 +384,21 @@ function requestHeaders(
   return headers;
 }
 
+const SLASH = 0x2f;
+
+/**
+ * Join a base URL and a route with exactly one slash between them.
+ *
+ * The trailing slashes are trimmed by scanning from the end rather than with
+ * `/\/+$/`, which is polynomial on a base URL that is mostly slashes: the engine
+ * retries the anchored `+` at every offset. CodeQL flagged exactly this line, and
+ * it was right to — configuration is input, and a regex that degrades on it is a
+ * defect even when the input is one person's typo.
+ */
 function joinUrl(baseUrl: string, route: string): string {
-  return `${baseUrl.replace(/\/+$/u, "")}/${route}`;
+  let end = baseUrl.length;
+  while (end > 0 && baseUrl.charCodeAt(end - 1) === SLASH) end -= 1;
+  return `${baseUrl.slice(0, end)}/${route}`;
 }
 
 const defaultRequest: RequestFn = (url, init) => fetch(url, init);

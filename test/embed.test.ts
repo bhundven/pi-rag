@@ -172,6 +172,19 @@ describe("the endpoint is configuration, not an assumption", () => {
     expect(calls[0]?.body.model).toBe("test-model");
   });
 
+  it("joins a base URL that ends in many slashes without backtracking", async () => {
+    // `/\\/+$/` would retry its anchored quantifier at every offset here.
+    const { request, calls } = fakeTransport(({ input }) => ({
+      json: vectorsFor(input, 4),
+    }));
+    const messy = `http://host:8080/v1${"/".repeat(5000)}`;
+    await createEmbeddingsClient({ ...OPTIONS, baseUrl: messy, request }).embed(
+      ["a"],
+      "document",
+    );
+    expect(calls[0]?.url).toBe("http://host:8080/v1/embeddings");
+  });
+
   it("sends a bearer token only when one is configured", async () => {
     const { request, calls } = fakeTransport(({ input }) => ({
       json: vectorsFor(input, 4),
