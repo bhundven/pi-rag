@@ -210,7 +210,26 @@ Two things the image does not give you yet (#32): **no dependencies installed** 
 script**. A spike that needs either runs `npm ci` itself or copies `node_modules` in as a volume. Do
 not add a dependency to `package.json` to make a throwaway script run.
 
-### 4. Leave the result where the next person looks
+### 4. Prove the work reached the hardware
+
+A measurement of a model is only a measurement if the model ran. Three things are separately
+checkable, and each one has caught a wrong run:
+
+- **the endpoint and the model, from the server itself**: `curl -fsS http://127.0.0.1:8100/props`
+  reports `model_path` and `n_ctx` — record both. A run against a different quantisation, or against a
+  reloaded model, is a different claim;
+- **which calls reach the GPU**: `/tokenize` is the tokenizer on the CPU, so a token-count measurement
+  shows **no GPU load at all**, by design. `/v1/embeddings` and `/v1/rerank` are the forward passes;
+- **that the card actually loaded**: sample `/sys/class/drm/card*/device/gpu_busy_percent` from inside
+  the run and report min/mean/max. Which card is *yours* is machine-specific — find it once by
+  watching a known request rather than writing a card number down, and never put the path in a default.
+
+A run that reports numbers without saying **which model** produced them cannot be reproduced, and a
+run that reports 0% busy either never reached the model or reached the other card. The sampling costs
+one `readFileSync` every 200 ms and turns "we think it used the GPU" into a number — the same standard
+every other claim here is held to.
+
+### 5. Leave the result where the next person looks
 
 The script is throwaway. The **numbers go in the spike issue**, and the decision they support goes
 into `docs/SPEC.md` in the same pull request. A measurement that exists only in a chat transcript
@@ -218,8 +237,9 @@ has not been made.
 
 **What this cannot settle:** it is a client against an endpoint. It proves the protocol, the
 batching and the failure modes, and on the `host` profile the ranking quality on one machine. It does
-not prove the GPU, the scheduler, or that the model is good — that is the dogfood layer (§4 of the
-spec, on real hardware).
+not prove that the model is *good* — that is the dogfood layer (§4 of the spec, on real hardware).
+Whether the hardware *did* the work is a separate question and a checkable one, which is what step 4
+is for.
 
 ## What each profile proves
 
@@ -231,6 +251,7 @@ spec, on real hardware).
 | dimension mismatch detection | ✅ | ✅ |
 | timeouts, cooldown, fail-open | ✅ | partly |
 | real model output and retrieval quality | ❌ | ✅ |
+| evidence the GPU ran the model (step 4) | n/a — no model | ✅, and required |
 
 ## Isolation
 
