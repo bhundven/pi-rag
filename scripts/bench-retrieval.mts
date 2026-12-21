@@ -69,14 +69,25 @@ interface BaselineEntry {
 interface CorpusIdentity {
   files: number;
   chunks: number;
-  /** Over `path:start:end` of every chunk, so a changed corpus is not a delta. */
+  /**
+   * Over the included files' contents and the golden set's labels — the inputs.
+   * Not the chunk boundaries: changing the window is a legitimate experiment, and
+   * a guard that calls it "a different corpus" would block the measurement it
+   * exists to protect.
+   */
   digest: string;
+}
+
+interface Chunking {
+  maxChars: number;
+  overlapChars: number;
 }
 
 interface Baseline {
   profile: string;
   model: string;
   corpus: CorpusIdentity;
+  chunking: Chunking;
   metrics: Metrics;
   /** Per query, so a regression can be named rather than averaged away. */
   perQuery?: Record<string, BaselineEntry>;
@@ -170,11 +181,22 @@ function readBaseline(path: string): Baseline | undefined {
     }
   }
 
+  const corpusRaw = parsed["corpus"];
+  const chunkingRaw = parsed["chunking"];
   const model = parsed["model"];
   const profile = parsed["profile"];
   return {
     profile: typeof profile === "string" ? profile : "unspecified",
     model: typeof model === "string" ? model : "unknown",
+    ...(isRecord(corpusRaw) &&
+    typeof corpusRaw["digest"] === "string" &&
+    isFiniteNumber(corpusRaw["files"]) &&
+    isFiniteNumber(corpusRaw["chunks"])
+      ? { corpus: { files: corpusRaw["files"], chunks: corpusRaw["chunks"], digest: corpusRaw["digest"] } }
+      : {}),
+    ...(isRecord(chunkingRaw) && isFiniteNumber(chunkingRaw["maxChars"]) && isFiniteNumber(chunkingRaw["overlapChars"])
+      ? { chunking: { maxChars: chunkingRaw["maxChars"], overlapChars: chunkingRaw["overlapChars"] } }
+      : {}),
     metrics,
     ...(isRecord(perQueryRaw) ? { perQuery } : {}),
   };
@@ -226,10 +248,17 @@ function excludedPaths(): Set<string> {
   return excluded;
 }
 
-function buildCorpus(options: { maxChars: number; overlapChars: number }): Piece[] {
+interface CorpusBuild {
+  pieces: Piece[];
+  /** Every included file with a content hash, chunked or not. */
+  files: { path: string; hash: string }[];
+}
+
+function buildCorpus(options: { maxChars: number; overlapChars: number }): CorpusBuild {
   const excluded = excludedPaths();
   const listed = execFileSync("git", ["-C", corpusRoot, "ls-files"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const pieces: Piece[] = [];
+  const files: { path: string; hash: string }[] = [];
   for (const path of listed.split("\n").filter((entry) => TEXT_FILE.test(entry))) {
     if (excluded.has(path)) continue;
     let content: string;
@@ -238,18 +267,24 @@ function buildCorpus(options: { maxChars: number; overlapChars: number }): Piece
     } catch {
       continue;
     }
+    files.push({ path, hash: createHash("sha256").update(content).digest("hex").slice(0, 12) });
     for (const piece of chunk(path, content, options)) {
       pieces.push({ path, start: piece.start, end: piece.end, text: piece.text });
     }
   }
-  return pieces;
+  return { pieces, files };
 }
 
-function corpusIdentity(pieces: readonly Piece[]): CorpusIdentity {
-  const files = new Set(pieces.map((piece) => piece.path)).size;
+function corpusIdentity(build: CorpusBuild, golden: GoldenSet): CorpusIdentity {
   const hash = createHash("sha256");
-  for (const piece of pieces) hash.update(`${piece.path}:${piece.start}:${piece.end}\n`);
-  return { files, chunks: pieces.length, digest: hash.digest("hex").slice(0, 16) };
+  for (const file of build.files.toSorted((left, right) => left.path.localeCompare(right.path))) {
+    hash.update(`file:${file.path}:${file.hash}\n`);
+  }
+  // The labels are an input too: relabelling makes two runs incomparable.
+  for (const query of golden.queries) {
+    hash.update(`label:${query.id}:${query.expect.toSorted().join(",")}\n`);
+  }
+  return { files: build.files.length, chunks: build.pieces.length, digest: hash.digest("hex").slice(0, 16) };
 }
 
 function rankFor(queryVector: readonly number[], corpus: readonly { path: string; vector: readonly number[] }[]) {
@@ -346,7 +381,9 @@ async function main(): Promise<number> {
   const sampler = startGpuSampler();
   const started = Date.now();
   const identity = await serverIdentity();
-  const corpus = buildCorpus(chunkOptionsFrom(config));
+  const chunking = chunkOptionsFrom(config);
+  const build = buildCorpus(chunking);
+  const corpus = build.pieces;
   process.stderr.write(`corpus: ${corpus.length} chunks from \`${golden.corpus}\`\n`);
 
   let corpusVectors: readonly (readonly number[])[];
@@ -380,7 +417,7 @@ async function main(): Promise<number> {
   });
   const metrics = metricsFor(perQuery);
 
-  const corpusNow = corpusIdentity(corpus);
+  const corpusNow = corpusIdentity(build, golden);
   process.stdout.write(
     `\n${identity.line}\n${gpu}\n` +
       `corpus ${corpusNow.files} files, ${corpusNow.chunks} chunks, digest ${corpusNow.digest}\n` +
@@ -396,13 +433,21 @@ async function main(): Promise<number> {
         ? `baseline: ${baseline.profile}, ${baseline.model}\n`
         : `baseline: WARNING produced by ${baseline.model}, this run by ${identity.model} — the delta compares two models\n`,
     );
-    const comparable = baseline.corpus?.digest === corpusNow.digest;
+    const comparable = baseline.corpus !== undefined && baseline.corpus.digest === corpusNow.digest;
     if (baseline.corpus === undefined) {
       process.stdout.write("  baseline has no corpus identity (older format) — regenerate it before trusting a delta\n");
     } else if (!comparable) {
       process.stdout.write(
-        `  CORPUS CHANGED: ${baseline.corpus.chunks} chunks (${baseline.corpus.digest}) -> ` +
-          `${corpusNow.chunks} (${corpusNow.digest}); the difference below is not a comparison\n`,
+        `  INPUTS CHANGED: ${baseline.corpus.files} files (${baseline.corpus.digest}) -> ` +
+          `${corpusNow.files} (${corpusNow.digest}); the difference below is not a comparison\n`,
+      );
+    } else if (
+      baseline.chunking !== undefined &&
+      (baseline.chunking.maxChars !== chunking.maxChars || baseline.chunking.overlapChars !== chunking.overlapChars)
+    ) {
+      process.stdout.write(
+        `  chunking ${baseline.chunking.maxChars}/${baseline.chunking.overlapChars} -> ` +
+          `${chunking.maxChars}/${chunking.overlapChars} on the same inputs\n`,
       );
     }
     for (const name of METRICS) {
@@ -472,6 +517,7 @@ async function main(): Promise<number> {
       profile: process.env["BENCH_PROFILE"] ?? "unspecified",
       model: identity.model,
       corpus: corpusNow,
+      chunking,
       metrics,
       perQuery: perQueryRecord,
     };
