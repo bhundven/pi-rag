@@ -898,13 +898,18 @@ order of how much they cost:
    workflow passes it as `token:`. PRs it opens then trigger workflows normally and the check
    appears on its own. The workflow already reads the secret and falls back to `GITHUB_TOKEN`, so
    nothing else changes once it exists. **This is the correct fix.**
-2. **Dispatch the check onto the release branch** — no secret needed, and it works because the
-   dispatch run checks out that branch and reports its status against the same commit the PR points
-   at:
+2. **Dispatch the check onto the release branch** — no secret needed. The dispatch run checks out
+   that branch and reports against the same commit the PR points at, so branch protection sees it:
 
    ```bash
    gh workflow run check.yml --ref release-please--branches--main
+   gh api "repos/<owner>/<repo>/commits/$(gh pr view <n> --json headRefOid --jq .headRefOid)/check-runs" \
+     --jq '.check_runs[] | "\(.name): \(.status)/\(.conclusion)"'
    ```
+
+   Verified: the check-run appears on the PR head commit. **`gh pr checks` will still say "no checks
+   reported"** — it reads the PR's rollup, and a dispatched run is not linked into it. Query the
+   commit's check-runs instead; branch protection uses those, and it is what decides the merge.
 
    Manual, once per release. Use it when a PAT is not available.
 3. **Merge with an admin bypass** — `enforce_admins` is `false`. Correct, but it defeats the gate for
