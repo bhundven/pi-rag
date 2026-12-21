@@ -67,8 +67,14 @@ export const NEVER_CORPUS = ["bench/baseline.json"] as const;
  * editing `bench/README.md` changed the corpus, so a documentation fix moved `recall@5` by a query
  * (0.880 -> 0.860) and invalidated the baseline that the same commit had just recorded. An
  * instrument cannot be part of the thing it measures.
+ *
+ * `.pi/` is the **tool's own state**: the agent's sessions and quirks, and — from #18/#22 — the vector
+ * store and its manifest. Indexing it is circular twice over (a store of the index, and a manifest
+ * that changes whenever it is written) and it is not the user's source. Found in the wild: a checkout
+ * indexed by an earlier build carried `.pi/pi-rag/manifest.json` as a corpus file, and the bench
+ * reported it as an untracked corpus file that would change the digest the moment it was committed.
  */
-export const NEVER_CORPUS_DIRS = ["bench/", "bench/golden/"] as const;
+export const NEVER_CORPUS_DIRS = ["bench/", "bench/golden/", ".pi/"] as const;
 
 /**
  * What the settings say the corpus is.

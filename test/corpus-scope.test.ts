@@ -112,6 +112,18 @@ describe("the answer key is excluded by rule", () => {
     }
   });
 
+  it("excludes the tool's own state directory", () => {
+    // The store and its manifest live in `.pi/pi-rag/`: indexing them is circular, and one checkout
+    // an earlier build indexed carried `.pi/pi-rag/manifest.json` as a corpus file.
+    for (const path of [
+      ".pi/pi-rag/store.db",
+      ".pi/pi-rag/manifest.json",
+      ".pi/quirks",
+    ]) {
+      expect(isCorpusExcluded(path), path).toBe(true);
+    }
+  });
+
   it("names the golden directory as a prefix rather than a list of files", () => {
     expect(NEVER_CORPUS_DIRS).toContain("bench/golden/");
     expect(NEVER_CORPUS_DIRS).toContain("bench/");

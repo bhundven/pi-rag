@@ -20,6 +20,8 @@
  * 4. **An empty FTS5 `MATCH` is a syntax error, not no results.** A query with no word characters
  *    returns nothing rather than letting SQLite throw on `''`.
  */
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { SQLOutputValue } from "node:sqlite";
 
@@ -105,6 +107,9 @@ export async function openSqliteVecStore(
     );
   }
 
+  // A store is a file, and its directory is part of the default path (`<root>/.pi/pi-rag/store.db`):
+  // making the caller create it would mean every caller knows the convention.
+  mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path, { allowExtension: true });
   try {
     sqliteVec.load(db);
