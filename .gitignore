@@ -9,9 +9,10 @@ dist/
 # A cloned repo must not inherit someone else's index.
 .pi/pi-rag/
 
-# Local quirk memory. This one IS committed on purpose in a corpus repo:
-# it is the project's own hard-won facts, not derived data.
-# .pi/quirks/    <- deliberately NOT ignored
+# Local quirk memory. Ignored for now: while the project is pre-implementation
+# a committed quirk costs a pull request per fact, and the memory is per-machine.
+# Revisit when there are facts worth sharing.
+.pi/quirks/
 
 # The project wiki IS committed on purpose.
 # .pi/wiki/      <- deliberately NOT ignored
