@@ -1,3 +1,4 @@
+/// <reference types="node" />
 /**
  * `bench:store` — the store evaluation from `docs/SPEC.md` §9.
  *
@@ -17,6 +18,14 @@
  * than the metrics. Saying it out loud matters more than the code: a store
  * comparison that silently compares two different distance functions is the
  * same class of mistake as a bench that indexes its own answer key.
+ *
+ * **The rejected candidates are not dependencies.** They stay in this file so the comparison can be
+ * re-run — §9 names the condition that would reopen the decision — but `@lancedb/lancedb`,
+ * `@libsql/client` and `@tursodatabase/database` are installed on demand: ~1 GB is not a cost every
+ * clone should pay for a decided comparison. A candidate whose package is absent reports that in its
+ * own row and `sqlite-vec` still measures, so a missing package degrades one line, not the run:
+ *
+ *   npm i --no-save @lancedb/lancedb@0.42.1 @libsql/client@0.18.0 @tursodatabase/database@0.8.4
  *
  * Usage: npm run bench:store -- [--update-baseline]
  */
