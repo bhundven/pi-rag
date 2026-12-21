@@ -1,0 +1,272 @@
+{
+  "version": 1,
+  "corpus": "tree-sitter",
+  "thresholds": {
+    "recall@3": 0.4,
+    "recall@5": 0.54,
+    "mrr": 0.41
+  },
+  "queries": [
+    {
+      "id": "included-ranges",
+      "query": "how do I parse only one region of a file and still get positions relative to the whole document?",
+      "expect": [
+        "lib/include/tree_sitter/api.h",
+        "docs/src/using-parsers/3-advanced-parsing.md"
+      ]
+    },
+    {
+      "id": "error-recovery",
+      "query": "how does the parser recover after an unexpected token instead of giving up?",
+      "expect": ["lib/src/parser.c"]
+    },
+    {
+      "id": "changed-ranges",
+      "query": "how are the ranges that changed between two syntax trees computed?",
+      "expect": ["lib/src/get_changed_ranges.c"]
+    },
+    {
+      "id": "lexer-column",
+      "query": "how does the lexer decode UTF-8 and keep the column position while scanning a token?",
+      "expect": ["lib/src/lexer.c"]
+    },
+    {
+      "id": "wasm-parser-runtime",
+      "query": "how does the library run a parser that was compiled to wasm?",
+      "expect": ["lib/src/wasm_store.c"]
+    },
+    {
+      "id": "tree-cursor",
+      "query": "how do I walk every node in a syntax tree without recursion?",
+      "expect": ["docs/src/using-parsers/4-walking-trees.md"]
+    },
+    {
+      "id": "incremental-reparse",
+      "query": "how do I keep a syntax tree in sync after the source code is edited?",
+      "expect": ["docs/src/using-parsers/3-advanced-parsing.md"]
+    },
+    {
+      "id": "abi-compatibility",
+      "query": "which parser ABI versions does each tree-sitter release support?",
+      "expect": ["docs/src/using-parsers/7-abi-versions.md"]
+    },
+    {
+      "id": "query-syntax",
+      "query": "what does a query pattern look like, with captures and anchors?",
+      "expect": ["docs/src/using-parsers/queries/1-syntax.md"]
+    },
+    {
+      "id": "query-predicates",
+      "query": "which predicates and directives can a query use?",
+      "expect": [
+        "docs/src/using-parsers/queries/3-predicates-and-directives.md"
+      ]
+    },
+    {
+      "id": "grammar-precedence",
+      "query": "how do precedence and associativity resolve an ambiguous grammar rule?",
+      "expect": ["docs/src/creating-parsers/3-writing-the-grammar.md"]
+    },
+    {
+      "id": "external-scanner",
+      "query": "what functions must an external scanner implement, including serialization for incremental parsing?",
+      "expect": ["docs/src/creating-parsers/4-external-scanners.md"]
+    },
+    {
+      "id": "grammar-corpus-tests",
+      "query": "how do I write a corpus test with expected s-expressions and error assertions?",
+      "expect": ["docs/src/creating-parsers/5-writing-tests.md"]
+    },
+    {
+      "id": "grammar-schema",
+      "query": "what is the JSON schema for a grammar file?",
+      "expect": ["docs/src/assets/schemas/grammar.schema.json"]
+    },
+    {
+      "id": "grammar-json-load",
+      "query": "how is the JSON form of a grammar turned into rules and tokens?",
+      "expect": ["crates/generate/src/parse_grammar.rs"]
+    },
+    {
+      "id": "extract-tokens",
+      "query": "how are string and regex tokens extracted into a separate lexical grammar?",
+      "expect": ["crates/generate/src/prepare_grammar/extract_tokens.rs"]
+    },
+    {
+      "id": "expand-repeats",
+      "query": "how is a repetition rule rewritten into ordinary rules before tables are built?",
+      "expect": ["crates/generate/src/prepare_grammar/expand_repeats.rs"]
+    },
+    {
+      "id": "token-case-folding",
+      "query": "why does a case-insensitive regex token match unexpected Unicode letters?",
+      "expect": ["crates/generate/src/prepare_grammar/pattern.rs"]
+    },
+    {
+      "id": "lexer-nfa",
+      "query": "how are all of a grammar's tokens combined into one state machine for the lexer?",
+      "expect": ["crates/generate/src/nfa.rs"]
+    },
+    {
+      "id": "lex-table",
+      "query": "how is the lexer's state table generated from the token state machine?",
+      "expect": ["crates/generate/src/build_tables/build_lex_table.rs"]
+    },
+    {
+      "id": "parse-table-conflicts",
+      "query": "how does the table builder resolve a shift/reduce conflict between two rules?",
+      "expect": ["crates/generate/src/build_tables/build_parse_table.rs"]
+    },
+    {
+      "id": "token-conflicts",
+      "query": "how does the generator decide whether two tokens that share a prefix are distinguishable?",
+      "expect": ["crates/generate/src/build_tables/token_conflicts.rs"]
+    },
+    {
+      "id": "minimize-table",
+      "query": "how is the number of parse states reduced after the table is built?",
+      "expect": ["crates/generate/src/build_tables/minimize_parse_table.rs"]
+    },
+    {
+      "id": "node-types-json",
+      "query": "where are the node-types.json entries for each grammar rule built?",
+      "expect": ["crates/generate/src/node_types.rs"]
+    },
+    {
+      "id": "render-parser-c",
+      "query": "where is the generated parser.c text assembled from the parse tables?",
+      "expect": ["crates/generate/src/render.rs"]
+    },
+    {
+      "id": "generator-js-engine",
+      "query": "why does the generator evaluate grammar.js in an embedded JavaScript engine?",
+      "expect": ["crates/generate/src/quickjs.rs"]
+    },
+    {
+      "id": "cli-parse-stat",
+      "query": "what statistics does the parse command report with the stat flag?",
+      "expect": ["crates/cli/src/parse.rs"]
+    },
+    {
+      "id": "cli-test-runner",
+      "query": "how does the test command compare a parse result with the expected tree and show a diff?",
+      "expect": ["crates/cli/src/test.rs"]
+    },
+    {
+      "id": "cli-fuzz-edits",
+      "query": "how are random edits generated and inverted during fuzzing?",
+      "expect": ["crates/cli/src/fuzz/edits.rs"]
+    },
+    {
+      "id": "cli-wasm-language",
+      "query": "how does the CLI load a grammar that was compiled to wasm?",
+      "expect": ["crates/cli/src/wasm.rs"]
+    },
+    {
+      "id": "cli-generate-abi",
+      "query": "how do I generate a parser for an older ABI version?",
+      "expect": [
+        "docs/src/cli/generate.md",
+        "docs/src/using-parsers/7-abi-versions.md"
+      ]
+    },
+    {
+      "id": "cli-init-config",
+      "query": "how do I configure the CLI, including parser directories and highlight colours?",
+      "expect": ["docs/src/cli/init-config.md"]
+    },
+    {
+      "id": "cli-highlight-html",
+      "query": "how do I render a file as highlighted HTML from the CLI?",
+      "expect": ["docs/src/cli/highlight.md"]
+    },
+    {
+      "id": "cli-build",
+      "query": "how do I build a grammar into a shared library or a wasm module?",
+      "expect": ["docs/src/cli/build.md"]
+    },
+    {
+      "id": "rust-language-abi",
+      "query": "how does the Rust binding reject a parser whose ABI version is unsupported?",
+      "expect": ["lib/binding_rust/lib.rs"]
+    },
+    {
+      "id": "rust-utf16",
+      "query": "how do I parse text stored as UTF-16 with the Rust binding?",
+      "expect": ["lib/binding_rust/lib.rs"]
+    },
+    {
+      "id": "rust-build-script",
+      "query": "how does the Rust crate compile and link the C library?",
+      "expect": ["lib/binding_rust/build.rs"]
+    },
+    {
+      "id": "rust-wasmtime",
+      "query": "how does the Rust binding load a grammar through wasmtime?",
+      "expect": ["lib/binding_rust/wasm_language.rs"]
+    },
+    {
+      "id": "web-language-load",
+      "query": "how does the web binding load a language from a wasm module?",
+      "expect": ["lib/binding_web/src/language.ts"]
+    },
+    {
+      "id": "web-edit",
+      "query": "how does the JavaScript binding represent an edit to a tree?",
+      "expect": ["lib/binding_web/src/edit.ts"]
+    },
+    {
+      "id": "highlight-injection",
+      "query": "how does syntax highlighting handle a language embedded inside another?",
+      "expect": ["docs/src/3-syntax-highlighting.md"]
+    },
+    {
+      "id": "tags-code-nav",
+      "query": "how are definitions and references captured for code navigation?",
+      "expect": ["docs/src/4-code-navigation.md"]
+    },
+    {
+      "id": "contributing-sanitizers",
+      "query": "how do I run the test suite under AddressSanitizer?",
+      "expect": ["docs/src/6-contributing.md"]
+    },
+    {
+      "id": "lldb-pretty-printers",
+      "query": "how do I inspect tree-sitter types inside lldb?",
+      "expect": [
+        "lib/lldb_pretty_printers/tree_sitter_types.py",
+        "docs/src/6-contributing.md"
+      ]
+    },
+    {
+      "id": "ci-sanitize",
+      "query": "which workflow runs the tests under sanitizers?",
+      "expect": [".github/workflows/sanitize.yml"]
+    },
+    {
+      "id": "ci-wasm-exports",
+      "query": "how are the wasm exports checked when the C API changes?",
+      "expect": [".github/workflows/wasm_exports.yml"]
+    },
+    {
+      "id": "release-backport",
+      "query": "how is a merged fix backported to the release branch?",
+      "expect": [".github/workflows/backport.yml"]
+    },
+    {
+      "id": "fixture-external-tokens",
+      "query": "which grammar fixture tests a token produced by an external scanner?",
+      "expect": ["test/fixtures/test_grammars/external_tokens/grammar.js"]
+    },
+    {
+      "id": "fixture-reserved-words",
+      "query": "which grammar fixture tests reserved word sets in a grammar?",
+      "expect": ["test/fixtures/test_grammars/reserved_words/grammar.js"]
+    },
+    {
+      "id": "wasm-memcpy",
+      "query": "where is memcpy implemented for wasm builds?",
+      "expect": ["lib/src/wasm-stdlib/libc/string/memcpy.c"]
+    }
+  ]
+}
