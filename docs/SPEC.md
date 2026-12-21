@@ -971,6 +971,11 @@ release-please treats a manifest of `0.0.0` as "never released" and proposes **1
 release. For a repository with no implementation that is a false claim, and it is the version other
 projects will pin.
 
+**Decided: the first release is `0.1.0`.** Not `1.0.0`, which overstates an unimplemented project;
+not `0.0.1`, which reads as a patch against a release that never existed. `0.1.0` means "first
+development release", which is what this is. release-please would otherwise have computed `0.0.1`
+from the `build`/`docs`/`ci` commits, so the footer is deliberate rather than cosmetic.
+
 Set the first release explicitly with a one-shot footer on a commit to `main`:
 
 ```text
