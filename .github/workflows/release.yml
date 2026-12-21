@@ -26,6 +26,8 @@ on:
 permissions:
   contents: write
   packages: write
+  # Provenance attestation, used by the npmjs publish only.
+  id-token: write
 
 env:
   TAG: ${{ inputs.tag || github.event.release.tag_name }}
@@ -110,7 +112,10 @@ jobs:
             echo "@bhundven/pi-rag@${version} is already published; skipping"
             exit 0
           fi
-          npm publish
+          # GitHub Packages does not accept a provenance attestation, and
+          # publishConfig requests one, so it is turned off for this registry
+          # only. The npmjs step below keeps it.
+          npm publish --provenance=false
 
       - name: Publish to npmjs
         if: vars.NPM_PUBLISH_ENABLED == 'true'
