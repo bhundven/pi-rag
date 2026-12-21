@@ -3,7 +3,7 @@
 Two profiles, one compose file. The **stub** profile runs anywhere (CI included); the **host**
 profile borrows the real llama-servers on this machine.
 
-```
+```text
 compose.e2e.yaml    the stack
 stub_server.py      a deterministic stand-in for embed / rerank / chat
 Dockerfile.stub     the stub image

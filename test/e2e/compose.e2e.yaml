@@ -76,7 +76,7 @@ services:
 
   pi-e2e:
     build:
-      context: ../..                       # the project root
+      context: ../.. # the project root
       dockerfile: test/e2e/Dockerfile.e2e
     depends_on:
       stub-embed:
@@ -102,16 +102,21 @@ services:
       # throwaway workspace: never touch the host checkout
       - /workspace:mode=1777
     working_dir: /workspace
-    command: ["sh", "-c", "/app/preflight.sh && cp -r /fixtures/. /workspace/ && npm run test:e2e"]
+    command:
+      [
+        "sh",
+        "-c",
+        "/app/preflight.sh && cp -r /fixtures/. /workspace/ && npm run test:e2e",
+      ]
 
   # ---- host profile: the same client, against the real GPU stack -------------
 
   pi-e2e-host:
     build:
-      context: ../..                       # the project root
+      context: ../.. # the project root
       dockerfile: test/e2e/Dockerfile.e2e
     profiles: ["host"]
-    network_mode: host          # reaches 127.0.0.1:8100 etc. unchanged
+    network_mode: host # reaches 127.0.0.1:8100 etc. unchanged
     environment:
       E2E_EMBED_BASEURL: "${E2E_EMBED_BASEURL:-http://127.0.0.1:8100/v1}"
       E2E_RERANK_BASEURL: "${E2E_RERANK_BASEURL:-http://127.0.0.1:8089/v1}"
@@ -123,7 +128,12 @@ services:
     tmpfs:
       - /workspace:mode=1777
     working_dir: /workspace
-    command: ["sh", "-c", "/app/preflight.sh && cp -r /fixtures/. /workspace/ && npm run test:e2e"]
+    command:
+      [
+        "sh",
+        "-c",
+        "/app/preflight.sh && cp -r /fixtures/. /workspace/ && npm run test:e2e",
+      ]
 
 volumes:
   e2e-out:

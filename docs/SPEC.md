@@ -86,6 +86,7 @@ rebuilding it.
 
 **Incremental indexing: git diff.** Three conditions make this correct — get them right and test
 them:
+
 1. an untracked file is new, and must be indexed;
 2. a file whose hash changed is re-indexed, even if git shows no diff (a rewrite of identical
    content is not a change; a change in an unsaved file is not visible);
@@ -117,6 +118,7 @@ the one that has not configured one yet. A similarity threshold is the wrong too
 facts, where lexical overlap is already precise.
 
 **Testing: three layers, because they fail differently.**
+
 - **Unit** — pure functions, injected clock and model calls. Cheap enough to mutation-check.
 - **pi harness** — the real CLI, the real extension, a stub provider answering `streamSimple`
   itself, throwaway agent/session dirs, assertions on the session JSONL. **The only automated layer
@@ -147,6 +149,7 @@ async embed(texts: string[], purpose?: "query" | "document"): Promise<number[][]
 `purpose: "query"` **is** interactive; `"document"` **is** batch. The information exists only here.
 
 **Required:**
+
 1. **Two-tier admission.** Query embeds preempt document embeds at a chunk boundary.
 2. **Interactive-since timestamp.** Record when a query embed or rerank starts; the indexer checks
    it before the next batch and defers if a search ran recently.
@@ -169,6 +172,7 @@ start), **Decide** (a judgement call this spec states), or **Reject** (deliberat
 **Rerank must actually work, or the knob must not exist.** In the old build `rerank.*` was
 validated, reported by `describeConfig()`, and **never applied** — a silent no-op in a config file,
 which is the worst kind of trap. Implement it properly, including the parts that make it safe:
+
 - `candidates` (how many to rerank), `timeoutMs`, `queryTemplate`;
 - **a cooldown** after repeated failures (`cooldownThreshold`, `cooldownMs`) so a dead reranker
   degrades to fusion order instead of timing out every query;
@@ -252,7 +256,7 @@ what this section specifies.
 
 Yes — but **not the way you would guess**. Every service binds loopback only:
 
-```
+```text
 127.0.0.1:8088  llama-server (chat, dGPU)
 127.0.0.1:8089  llama-server (rerank, iGPU)
 127.0.0.1:8100  llama-server (embed,  iGPU)
@@ -372,6 +376,7 @@ Deliberately fake the *vectors*; do not fake the *protocol*.
 | runs on a GPU-less runner | ❌ | ✅ |
 
 **Required test cases** (identical across profiles, so a failure means the same thing):
+
 1. index a small fixture workspace, then `search_semantic` finds a known symbol;
 2. a search returns file, line range and score, and reports what was withheld;
 3. `get_file_skeleton` returns ranges that match the file;
@@ -413,7 +418,7 @@ real hardware. State that in the docs so nobody mistakes a green e2e run for "th
 
 `test/e2e/` already contains the stack this section describes, verified end to end:
 
-```
+```text
 test/e2e/
   compose.e2e.yaml    two profiles: stub (default, CI) and host (real GPU)
   stub_server.py      deterministic stand-in for embed / rerank / chat
@@ -460,52 +465,95 @@ Two layers, same commands, so a local failure predicts a CI failure:
 | gate | local (`npm run check`) | CI |
 |---|---|---|
 | typecheck | `tsc --noEmit` | same |
-| lint | see below | same |
+| lint: ts | `eslint .` | same |
+| lint: md | `markdownlint-cli2 "**/*.md"` | same |
+| lint: sh | `shellcheck test/e2e/*.sh scripts/*.sh` | same |
+| lint: docker | `hadolint Dockerfile* test/e2e/Dockerfile*` | same |
+| lint: yaml | `actionlint` + `yamllint .github/` | same |
+| format | `prettier --check` on code and config | same |
 | unit | `vitest --run` | same, node matrix |
 | pi harness | `test:pi` | same |
 | e2e | `test:e2e` (stub profile) | same, no GPU |
 | security | `scripts/codeql-local.sh` | `github/codeql-action`, `security-and-quality` |
+
+Every gate above is one command that runs identically in both places. A gate that only works in CI
+is not a gate, and a gate that only works locally is not a check.
 
 **The CodeQL suite matters.** CI runs `security-and-quality` on `javascript-typescript`. A bare
 `codeql database create` defaults to `code-scanning.qls`, which omits medium-precision queries
 including `js/file-system-race` — so a local run with the wrong suite reports "0 findings" on code
 CI rejects. The local script must default to the CI suite. `codeql 2.27.7` is installed.
 
-### Tooling status on the reference machine
+### Toolchain on the reference machine
 
-Global, under nvm (`node v26.15.1`). These are **developer tools, not project dependencies** — they
-do not count against the three-runtime-dependency budget:
+Global under nvm (`node v26.15.1`). These are **developer tools, not runtime dependencies**, so they
+do not count against the three-dependency budget:
 
-| tool | version | how |
+| tool | version |
+|---|---|
+| `node` | 26.15.1 (native type stripping, built-in test runner) |
+| `tsc` | 7.1.2 |
+| `eslint` | 10.17.0 |
+| `typescript-eslint` | 8.76.0 |
+| `prettier` | 3.10.3 |
+| `markdownlint-cli2` | 0.25.0 (`markdownlint` 0.42.2) |
+| `actionlint` | 1.7.12 |
+| `shellcheck` | installed |
+| `codeql` | 2.27.7 |
+| `gh`, `git` | current |
+
+### Lint every file type, not just TypeScript
+
+**Rule: when a new file type enters the repository, find its linter before the first commit of
+that type.** A file that nothing checks is a file that drifts.
+
+| file type | tool | status here |
 |---|---|---|
-| `node` | 26.15.1 | nvm; native type stripping + built-in test runner |
-| `tsc` | 7.1.2 | global |
-| `eslint` | 10.17.0 | global |
-| `typescript-eslint` | 8.76.0 | global |
-| `prettier` | 3.10.3 | global |
-| `codeql` | 2.27.7 | installed |
-| `gh`, `git` | current | installed |
+| `.ts`, `.mts` | `eslint` + `typescript-eslint` | installed (see the resolution constraint below) |
+| `.md` | `markdownlint-cli2` 0.25.0 | installed — already flags real issues in `test/e2e/README.md` |
+| `Dockerfile*`, `*.dockerfile` | `hadolint` 2.15.1 | **not installed** — packaged in Fedora (`dnf install hadolint`) |
+| `.github/workflows/*.yml` | `actionlint` 1.7.12 | installed — needs `.github/workflows/` to exist |
+| `.sh`, `.bash` | `shellcheck` | installed — `preflight.sh` is clean |
+| other `.yml`/`.yaml` | `yamllint` 1.38.0 | **not installed** — packaged in Fedora (`dnf install yamllint`) |
+| JSON (config, fixtures) | `prettier --check` | installed |
+| everything else | `prettier --check` as a floor | installed |
 
-**Verified behaviour, and one real constraint:**
+Two gaps, both one package each from the Fedora repo: `hadolint` and `yamllint`. **Ask before
+installing them**; do not add them silently. Until then, `docker compose config` validates the
+compose file and `prettier --check` covers formatting.
 
-- `tsc --noEmit` and `node --test` cover typecheck and unit tests with no project dependency.
-- `prettier` runs entirely from the global install — no imports, no local `node_modules` needed.
-- **`eslint` binary runs globally, but its flat config cannot import global packages.** ESLint 10
-  loads `eslint.config.mjs` as standard ESM, and Node does not resolve bare specifiers from the
-  global root (`NODE_PATH` is ignored for ESM). Measured: a global `typescript-eslint` still fails
-  with `ERR_MODULE_NOT_FOUND`; an absolute path in the config works but hardcodes a machine path,
-  which violates §2.
+Practical notes measured on this repo:
 
-  **Therefore the lint gate needs one of:**
-  1. `typescript-eslint` (and `eslint`, if not already) as **devDependencies** — the conventional
-     answer, and what CI needs to be able to run the gate at all; or
-  2. a local `node_modules` symlink to the global packages, created by an `npm run lint:setup` step —
-     no committed machine path, but a setup step a CI user must know about; or
-  3. no ESLint: `tsc --noEmit` plus `prettier --check` only.
+- **`markdownlint-cli2` needs a config or it enforces an 80-column limit** and flags every table
+  pipe. Commit a `.markdownlint-cli2.yaml`; do not lint with defaults.
+- **Markdown belongs to `markdownlint`, not `prettier`.** Running both on `.md` fights over line
+  wrapping and table pipes. `prettier` is excluded from `*.md` via `.prettierignore`; markdownlint
+  owns that file type. Verified: after the split, both pass with zero issues.
+- **`actionlint` errors with "no project was found"** until `.github/workflows/` exists. Its CI
+  check is therefore only meaningful once the first workflow is committed.
+- **`shellcheck` covers the scripts we write**, which are the e2e helpers. `test/e2e/preflight.sh`
+  passes clean.
 
-  **This is an open decision for the implementer.** devDependencies (option 1) is the recommended
-  default: a lint gate that needs a private setup step is not a gate. Note that devDependencies are
-  not shipped, so they do not affect the runtime dependency budget.
+### How each tool should be installed
+
+Three categories, and the distinction matters for CI:
+
+1. **System tools** (`codeql`, `hadolint`, `shellcheck`, `actionlint`): install via the distro or a
+   pinned binary in CI. Not an npm dependency.
+2. **Global npm tools under nvm** (`eslint`, `typescript-eslint`, `prettier`, `markdownlint-cli2`):
+   developer convenience. **Not sufficient for a reproducible CI gate** — see below.
+3. **Project `devDependencies`**: what CI installs from `package-lock.json` in one step. Use this
+   for anything whose version affects a pass/fail result.
+
+**The eslint resolution constraint, measured.** ESLint's flat config is loaded as standard ESM, and
+Node does not resolve bare specifiers from the global root — `NODE_PATH` is ignored for ESM. A
+globally installed `typescript-eslint` still fails with `ERR_MODULE_NOT_FOUND`. An absolute path in
+the config works but hardcodes a machine path, violating §2.
+
+**Therefore `eslint`, `typescript-eslint` and `markdownlint-cli2` belong in `devDependencies`**, not
+only on the developer's machine. `prettier` has no imports of its own and can stay global for local
+use, but CI should still pin it. devDependencies do not ship, so the three-runtime-dependency budget
+is untouched.
 
 **Rule: if a tool is needed and not installed, ask — do not add it silently.** A toolchain is a
 maintenance cost. The distinction that matters: a **developer tool** (global, or a devDependency)
@@ -602,8 +650,10 @@ Each step is independently testable and leaves the tool more useful than before.
   different four is not an improvement, and an average hides exactly that.
 - The gate exits non-zero when recall drops below the threshold the set declares.
 - `npm run test:pi` passes against the real CLI.
-- `npm run check` passes locally: typecheck, lint, unit, pi harness, e2e (stub profile), codeql.
-  **The same commands run in CI** (§5d) — a local pass predicts a CI pass.
+- `npm run check` passes locally: typecheck, every linter in the table (§5d), unit, pi harness,
+  e2e (stub profile), codeql. **The same commands run in CI** — a local pass predicts a CI pass.
+- Every file type in the repository has a linter, and adding a new file type adds its linter in the
+  same commit.
 - Every commit in the history passes `npm run check` on its own, so a bisect is meaningful.
 - The store choice is **recorded as a measured comparison**, not a default (§5e): at least the
   incumbent LanceDB and one embedded alternative benchmarked on index time, query latency,

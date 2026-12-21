@@ -1,0 +1,11 @@
+# Markdown lint configuration.
+#
+# Line length is off: prose here is wrapped by hand at ~100 columns, and the
+# spec's tables are wider than 80 by design. Everything else is on.
+config:
+  MD013: false
+  MD060: false # table pipe spacing: tables are dense on purpose
+globs:
+  - "**/*.md"
+ignores:
+  - "node_modules/**"
