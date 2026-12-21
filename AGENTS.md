@@ -8,13 +8,19 @@ measurements and design belong in [`docs/SPEC.md`](docs/SPEC.md) — read that b
 - [`docs/SPEC.md`](docs/SPEC.md) — the build spec. §3 measured facts are given; §10 lists what was
   rejected and must not be re-researched.
 - [`test/e2e/README.md`](test/e2e/README.md) — the containerised test stack.
+- [`docs/LESSONS.md`](docs/LESSONS.md) — failures this project has already had, and the rule each one
+  produced. Read it before assuming a rule is arbitrary.
 
 ## Non-negotiables
 
 1. **Every change goes through a pull request — never push to `main`.** Branch from `origin/main`,
-   open a PR, let `check` pass, squash-merge. `main` is protected against direct pushes, so this is
-   enforced rather than expected. A docs-only edit is still a PR: the point is that `main` is always
-   a sequence of reviewed, checked commits.
+   open a PR, let `check` pass, squash-merge. `main` is protected against direct pushes for admins
+   too, so this is enforced rather than expected. A docs-only edit is still a PR.
+   Why: a session that pushed directly left `main` red four times and used six pushes to fix earlier
+   ones. Every one would have been an iteration inside a branch. [`docs/LESSONS.md`](docs/LESSONS.md)
+   has the list.
+   **A CI fix does not reach an open PR** — its workflow comes from its own head commit. After fixing
+   CI, `gh pr update-branch <n>` on the open PRs, or they keep running the broken step.
 2. **`npm run check` before every commit.** It must pass on its own, so a bisect stays meaningful.
    The same commands run in CI; if they differ, fix the difference.
 3. **Every file type has a linter.** Adding a new file type adds its linter in the same commit.
@@ -118,3 +124,15 @@ are unavailable — fall back to `read` and `grep` rather than assuming a missin
 - **A silent fallback is a bug.** If a feature degrades (no grammars, no endpoint, no index), say so
   once and name what is degraded. Returning the fallback's output as if it were the real thing
   costs hours of debugging.
+
+## Ending a session
+
+Always close with a short retrospective, and act on it:
+
+1. **What went well** — the practice to repeat, not the result to celebrate.
+2. **What went badly** — the specific step, not the general area.
+3. **What changes** — a rule here, an entry in [`docs/LESSONS.md`](docs/LESSONS.md), or a test. If
+   nothing changes, it was a mood rather than a lesson.
+
+Record the concrete case in `docs/LESSONS.md` only when it explains a rule that already exists; do
+not add a rule for something that happened once and is already covered.

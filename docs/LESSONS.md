@@ -1,0 +1,72 @@
+# Lessons
+
+Concrete failures this project has already made, recorded so the reasoning behind a rule is visible
+rather than remembered. Each entry is a real change that shipped to `main` and had to be fixed, or a
+claim that was wrong.
+
+This file is not a changelog. It exists so that a rule in [`AGENTS.md`](../AGENTS.md) can point at
+evidence, and so a future session can recognise the same shape before repeating it.
+
+## Why every change goes through a pull request
+
+`main` was pushed to directly about twenty times in one session. At least six of those pushes existed
+only to fix the previous one, and four of them left `main` red. None of it was necessary.
+
+| what happened | what a PR would have caught |
+|---|---|
+| `hadolint Dockerfile*` failed because there is no root `Dockerfile`; the glob stayed literal and hadolint reported a missing path | the first green run in the branch, before `main` saw it |
+| fixed that with `nullglob` — then the same failure appeared on an open Dependabot PR, because a fix on `main` does not reach an existing PR's head commit | nothing; this one is an ordering rule, see below |
+| `echo "$(go env GOPATH)/bin" >> $GITHUB_PATH` did not affect the *current* step, so `actionlint: command not found` | one run in a branch |
+| `shellcheck ... \|\| echo` made the step unable to fail, so the gate reported success on any finding | nothing — but it was found while reviewing, not while shipping |
+| `build` and `package:verify` were in `npm run check` locally but not in CI, so CI could pass while the package did not build | the divergence is invisible until someone reads both |
+| `AGENTS.md` told agents to run `npm test:pi` and `npm run test:e2e`, which did not exist | a reader would hit it immediately |
+
+Every one is a single-iteration fix *inside* a branch and a red `main` when pushed directly. The rule
+is not ceremony: it is the difference between one green run and a broken default branch.
+
+### The ordering rule that a PR does not fix by itself
+
+**A workflow is taken from the PR's own head commit.** A fix merged to `main` does not repair an open
+PR. If a CI step is broken, every open PR keeps running the broken version until its branch is updated
+— so after fixing CI, rebase the open PRs (`gh pr update-branch <n>`) rather than waiting for them to
+go green on their own.
+
+## Claims that were wrong, and the check that would have caught each
+
+| claim | reality | the check |
+|---|---|---|
+| "`enforce_admins: false` means admins must meet the gate" | the flag names the *restriction*; `false` **exempts** admins | read the value back with `gh api` and state its meaning explicitly |
+| "base images are pinned by digest" | they were pinned by tag | `grep -h '^FROM' test/e2e/Dockerfile.*` |
+| "`hadolint` and `yamllint` are not installed" | both were installed | `command -v` before documenting absence |
+| "`actions/checkout#1843` is open, do not upgrade past the workaround" | `v6.0.3` fixed it in `#2439`; the workaround was already redundant | read the release notes of the version being proposed |
+| "a release PR gets no checks" | it gets them, with conclusion `action_required` — held for approval | `gh api .../commits/<sha>/check-runs` |
+| "`gh pr checks` shows the PR's status" | after a bot push it can show the *previous* commit's suites | query the head commit's check-runs |
+| a merge conflict in a release PR means the changes disagree | it meant release-please had failed and never rebuilt the branch | read the last run's log before resolving by hand |
+
+The pattern: **a document is a claim, and claims decay.** Verify against the thing itself — the API,
+the source, `command -v`, the release notes — before writing it down or acting on it.
+
+## Silent fallbacks, which are the most expensive kind
+
+Three shipped in one session:
+
+- `shellcheck ... || echo "no shell scripts yet"` — swallowed findings, and there *were* scripts.
+- `if command -v hadolint; then ... else echo skipping; fi` — on a stock runner hadolint is absent, so
+  the step never ran while the gate claimed to check Dockerfiles.
+- A regex outline that reported "no declarations" when grammars were missing, indistinguishable from a
+  file with none.
+
+A fallback is fine when it is loud and named. A fallback that produces plausible output in place of
+the real thing costs hours, because nothing points at the cause.
+
+## The retrospective
+
+End every session by writing down:
+
+1. **What went well** — the practice that should be repeated, not the result.
+2. **What went badly** — the specific step, not the general area.
+3. **What changes as a result** — a rule in `AGENTS.md`, an entry here, or a test. If nothing changes,
+   the retro was a mood, not a lesson.
+
+Add the concrete case to this file when it explains an existing rule. Do not add a rule for a problem
+that happened once and is already covered.
