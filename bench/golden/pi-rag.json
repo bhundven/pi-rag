@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "corpus": "pi-rag",
+  "thresholds": {
+    "recall@3": 0.7,
+    "recall@5": 0.8,
+    "mrr": 0.62
+  },
+  "queries": [
+    {
+      "id": "config-unknown-key",
+      "query": "where is an unknown configuration key rejected by name?",
+      "expect": ["src/config/resolve.ts", "test/config.test.ts"]
+    },
+    {
+      "id": "config-report",
+      "query": "how are resolved settings reported with the layer each value came from?",
+      "expect": ["src/config/describe.ts", "src/config/resolve.ts"]
+    },
+    {
+      "id": "config-neutral-default",
+      "query": "why must a configuration default contain no hostname port or path?",
+      "expect": ["src/config/schema.ts", "AGENTS.md"]
+    },
+    {
+      "id": "chunk-window",
+      "query": "how does the chunker cut a file into overlapping windows?",
+      "expect": ["src/chunk/index.ts"]
+    },
+    {
+      "id": "chunk-binary",
+      "query": "what happens to a binary file when it is chunked?",
+      "expect": ["src/chunk/index.ts", "test/chunk.test.ts"]
+    },
+    {
+      "id": "embed-dimension",
+      "query": "how does the embeddings client detect that the wrong model answered?",
+      "expect": ["src/embed/index.ts", "test/embed.test.ts"]
+    },
+    {
+      "id": "embed-batching",
+      "query": "how are embedding requests batched so a request never exceeds its token budget?",
+      "expect": ["src/embed/index.ts", "test/embed.test.ts"]
+    },
+    {
+      "id": "pi-harness-run",
+      "query": "how do I run the real pi CLI headless against a stub provider?",
+      "expect": ["test/pi/README.md"]
+    },
+    {
+      "id": "graph-engine",
+      "query": "does the project need a graph database for find_usages?",
+      "expect": ["docs/SPEC.md"]
+    },
+    {
+      "id": "freshness-policy",
+      "query": "why is an on-demand freshness check used instead of a file watcher?",
+      "expect": ["docs/SPEC.md"]
+    },
+    {
+      "id": "chunk-tokens",
+      "query": "what is the measured token distribution of a two thousand character chunk?",
+      "expect": ["docs/SPEC.md"]
+    },
+    {
+      "id": "hardware-evidence",
+      "query": "what evidence must accompany a measurement that used a model?",
+      "expect": ["test/e2e/README.md", "AGENTS.md"]
+    },
+    {
+      "id": "build-order",
+      "query": "what is the order the features are built in?",
+      "expect": ["docs/SPEC.md", "AGENTS.md"]
+    },
+    {
+      "id": "package-check",
+      "query": "how is the published tarball checked for stray sources and tests?",
+      "expect": ["scripts/verify-package.mts"]
+    },
+    {
+      "id": "ci-gate",
+      "query": "what does the continuous integration workflow run on every pull request?",
+      "expect": [".github/workflows/check.yml"]
+    },
+    {
+      "id": "commits",
+      "query": "what commit message convention does this repository require?",
+      "expect": ["AGENTS.md", "CONTRIBUTING.md"]
+    },
+    {
+      "id": "quirk-store",
+      "query": "where is the local quirk memory stored and why is it not committed?",
+      "expect": [".gitignore"]
+    }
+  ]
+}

@@ -1,0 +1,105 @@
+{
+  "profile": "host",
+  "model": "Qwen3-Embedding-0.6B-Q8_0.gguf",
+  "corpus": {
+    "files": 50,
+    "chunks": 224,
+    "digest": "b844c4ae519d0efe"
+  },
+  "chunking": {
+    "maxChars": 2000,
+    "overlapChars": 200
+  },
+  "metrics": {
+    "recall@3": 0.7647,
+    "recall@5": 0.8824,
+    "mrr": 0.7071
+  },
+  "perQuery": {
+    "config-unknown-key": {
+      "rr": 0.5,
+      "recall3": true,
+      "recall5": true
+    },
+    "config-report": {
+      "rr": 0.5,
+      "recall3": true,
+      "recall5": true
+    },
+    "config-neutral-default": {
+      "rr": 0.5,
+      "recall3": true,
+      "recall5": true
+    },
+    "chunk-window": {
+      "rr": 0.25,
+      "recall3": false,
+      "recall5": true
+    },
+    "chunk-binary": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "embed-dimension": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "embed-batching": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "pi-harness-run": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "graph-engine": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "freshness-policy": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "chunk-tokens": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "hardware-evidence": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "build-order": {
+      "rr": 0.2,
+      "recall3": false,
+      "recall5": true
+    },
+    "package-check": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "ci-gate": {
+      "rr": 0.0714,
+      "recall3": false,
+      "recall5": false
+    },
+    "commits": {
+      "rr": 1,
+      "recall3": true,
+      "recall5": true
+    },
+    "quirk-store": {
+      "rr": 0,
+      "recall3": false,
+      "recall5": false
+    }
+  }
+}
