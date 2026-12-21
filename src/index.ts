@@ -52,6 +52,17 @@ export {
 } from "./chunk/index.js";
 
 export {
+  IndexerError,
+  indexWorkspace,
+  listCandidateFiles,
+  STATE_DIR,
+  type IndexOptions,
+  type IndexProgress,
+  type IndexReport,
+  type IndexerErrorCode,
+} from "./indexer/index.js";
+
+export {
   StoreError,
   openStore,
   type ChunkRecord,
