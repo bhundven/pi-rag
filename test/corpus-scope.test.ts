@@ -80,7 +80,20 @@ describe("the answer key is excluded by rule", () => {
     expect(isCorpusExcluded("scripts/bench-store.mts", extra)).toBe(false);
   });
 
+  it("excludes the whole bench directory, because it is the instrument", () => {
+    // Leaving it indexed made the benchmark circular: editing bench/README.md
+    // changed the corpus and moved recall@5 by a query.
+    for (const path of [
+      "bench/README.md",
+      "bench/golden/pi-rag.json",
+      "bench/baseline.json",
+    ]) {
+      expect(isCorpusExcluded(path), path).toBe(true);
+    }
+  });
+
   it("names the golden directory as a prefix rather than a list of files", () => {
     expect(NEVER_CORPUS_DIRS).toContain("bench/golden/");
+    expect(NEVER_CORPUS_DIRS).toContain("bench/");
   });
 });

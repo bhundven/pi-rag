@@ -265,6 +265,35 @@ function excludedPaths(): (path: string) => boolean {
   return (path) => isCorpusExcluded(path, extra);
 }
 
+/**
+ * Untracked corpus files — the ones `git ls-files` cannot see.
+ *
+ * The corpus is built from `git ls-files`, which reports the index, so an untracked
+ * file is simply not in it. A baseline recorded in that state describes a tree
+ * without your own new files: it commits cleanly, and then reports `INPUTS CHANGED`
+ * for the very commit that added it. That happened in #73.
+ *
+ * Staged and modified files are *not* a problem: they are listed by `git ls-files`
+ * and read from the working tree, which is exactly what gets committed. So the
+ * normal stage-then-regenerate flow stays quiet.
+ */
+export function uncommittedCorpusFiles(): string[] {
+  const excluded = excludedPaths();
+  const changed = new Set<string>();
+  let listed: string[] = [];
+  try {
+    listed = execFileSync("git", ["-C", corpusRoot, "ls-files", "--others", "--exclude-standard"], { encoding: "utf8" }).split("\n");
+  } catch {
+    return [];
+  }
+  for (const path of listed) {
+    const trimmed = path.trim();
+    if (trimmed === "" || !isTextFile(trimmed) || excluded(trimmed)) continue;
+    changed.add(trimmed);
+  }
+  return [...changed].toSorted();
+}
+
 export interface CorpusBuild {
   pieces: Piece[];
   /** Every included file with a content hash, chunked or not. */
@@ -552,6 +581,19 @@ async function main(): Promise<number> {
     };
     writeFileSync(baselinePath, `${JSON.stringify(record, null, 2)}\n`);
     process.stdout.write(`baseline written: ${baselinePath}\n`);
+
+    // A recorded baseline is only meaningful for the tree it names. Files that are
+    // untracked or differ from HEAD are exactly the ones that will change the digest
+    // again in the commit that carries this baseline, so name them now.
+    const uncommitted = uncommittedCorpusFiles();
+    if (uncommitted.length > 0) {
+      process.stdout.write(
+        `baseline: WARNING ${uncommitted.length} untracked corpus file(s) — \`git ls-files\` cannot see them, ` +
+          "so this digest omits them and the commit that adds them will report INPUTS CHANGED; git add them, then regenerate\n",
+      );
+      for (const path of uncommitted.slice(0, 10)) process.stdout.write(`  ${path}\n`);
+      if (uncommitted.length > 10) process.stdout.write(`  ...and ${uncommitted.length - 10} more\n`);
+    }
   }
 
   return failed.length > 0 ? 1 : 0;
