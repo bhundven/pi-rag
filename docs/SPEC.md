@@ -805,10 +805,30 @@ decision, it is a default. This rewrite must choose deliberately.
    needs no daemon is worth a lot for a plugin that must work with no setup.
 5. **Operational cost**: crash safety, concurrent read while indexing, upgrade/migration story.
 
-**Graph is a separate question from vectors.** A codebase is a graph of declarations, references and
-imports, and no vector store models that. If `find_usages` or a future directory-summary feature is
-better served by edges, evaluate a graph representation *in addition to* the vector store rather
-than forcing one store to do both. *Open — spike #46 measures it on the fixture corpus.*
+**Graph is a separate question from vectors, and it is not the question that was open.** A codebase is
+a graph of declarations, references and imports, and no vector store models that. But measured on a
+fixture built for the four awkward cases (spike #46), a lexical scan answers **one of four**:
+
+| case | lexical scan |
+|---|---|
+| the same name in two files | ✗ — finds both, and also the `import` bindings, which are neither |
+| a shadowed local | ✗ — cannot tell a parameter named `encode` from the exported one |
+| a mention in a comment or string | ✓ — masking comments and strings is enough |
+| a declaration vs a use | ✗ — a regex guesses, and guesses at the wrong binding |
+
+Storing those same matches as rows changes latency, not a single answer: on 65k files a full scan is
+**3,218 ms** and building the edge table over its 45,541 matches is **42 ms** (1.3%), after which one
+lookup is **40 ms**. So edges make `find_usages` fast and leave it wrong. **What the four cases need is
+a parse, not a schema.**
+
+Therefore: **no graph engine.** Tree-sitter arrives for `get_file_skeleton` (#28) and supplies
+declarations and their ranges; edges from that parse go into a plain SQLite table, and SQLite's
+recursive CTEs answer the transitive questions a graph store would be bought for. `sqlite-vec` and its
+siblings stay candidates for the vectors (§9's table), which is an independent choice.
+
+Until the parse exists, `find_usages` is the lexical scan **with comment and string masking, reported
+as a mention rather than a usage** — and named as a first cut in its own documentation, which #27
+permits and §4 requires of any degraded path.
 
 **Do not adopt a server-backed store without a measured reason.** The install most likely to need
 this tool has one machine and no daemon budget.
