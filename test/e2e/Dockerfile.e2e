@@ -1,19 +1,35 @@
 # The client under test. The project supplies its own final stage; this is the
 # shape an e2e image needs, not a copy of the project's build.
 #
-# Debian rather than Alpine, deliberately: the store candidates are native
-# modules, and two of the four ship no musl build, so an Alpine image can only
-# ever test one of them. It is also the *oldest* glibc in common use (2.36),
-# which is the strictest test of a prebuilt binary: a glibc-linked module that
-# loads here loads on Fedora (2.43) and every other current distribution, while
-# the reverse is not true. musl is therefore uncovered — see the README.
-FROM docker.io/library/node:26-bookworm-slim
+# Fedora, matching the machine this is developed on. The store candidates are
+# native modules, and two of the four ship no musl build, so an Alpine image can
+# only ever test one of them — the reason this is not Alpine. `fedora:latest`
+# currently runs one release behind the development machine, which is the safe
+# direction: a prebuilt module that loads on older glibc loads on newer, never
+# the reverse.
+FROM docker.io/library/fedora:45
 
-# ca-certificates is not in the slim image, and without it npm and wget fail on
-# TLS in a way that reads as a network fault rather than a missing package.
-RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates git wget \
- && rm -rf /var/lib/apt/lists/*
+# Node 26 is not in Fedora's repositories, so take the official tarball and
+# verify it against the published checksums rather than trusting TLS alone.
+ARG NODE_VERSION=26.15.1
+# BuildKit sets this per target platform; Node names amd64 "x64".
+ARG TARGETARCH
+
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+# libatomic and libstdc++ are not pulled in by the base, and the official Node
+# tarball links against them: without libatomic, `node --version` fails with
+# "error while loading shared libraries".
+RUN dnf install -y --setopt=install_weak_deps=False \
+      ca-certificates curl findutils git libatomic libstdc++ tar wget xz \
+ && dnf clean all \
+ && case "${TARGETARCH:-amd64}" in amd64) NODE_ARCH=x64 ;; *) NODE_ARCH="${TARGETARCH}" ;; esac \
+ && curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz" \
+ && curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt" \
+ && grep " node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz\$" SHASUMS256.txt | sha256sum -c - \
+ && tar -xJf "node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz" -C /usr/local --strip-components=1 --no-same-owner \
+ && rm -f "node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz" SHASUMS256.txt \
+ && cat /etc/fedora-release && node --version && npm --version
 
 WORKDIR /app
 

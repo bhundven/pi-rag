@@ -3,8 +3,8 @@
   "model": "Qwen3-Embedding-0.6B-Q8_0.gguf",
   "corpus": {
     "files": 50,
-    "chunks": 224,
-    "digest": "b844c4ae519d0efe"
+    "chunks": 225,
+    "digest": "7817d26c7ebfaf75"
   },
   "chunking": {
     "maxChars": 2000,

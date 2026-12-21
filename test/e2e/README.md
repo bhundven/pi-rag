@@ -198,23 +198,19 @@ Arguments after the service name replace its `command`, so a spike brings its ow
 container's `/workspace` is a fresh tmpfs and the host checkout is never mounted writable — a spike
 that corrupts its workspace has corrupted nothing.
 
-**The client image is Debian (`node:26-bookworm-slim`), not Alpine, and that is a measurement
-decision.** The store candidates are native modules: at the time of writing `sqlite-vec` and
+**The client image is Fedora (`fedora:45`), not Alpine, and that is a measurement decision.** The
+store candidates are native modules: at the time of writing `sqlite-vec` and
 `@tursodatabase/database` ship no musl build, so an Alpine harness can only ever test one of the four.
-bookworm is also **glibc 2.36**, the oldest in common use, which is the *strictest* test of a
-prebuilt binary — a glibc-linked module that loads here loads on Fedora (2.43) and everywhere else,
-and not the other way round.
+The release is **pinned** rather than `latest`: a floating base tag rolls forward with no commit and no
+review, and a number would silently come from a stack nobody chose. Dependabot's docker ecosystem
+bumps it as a reviewed change.
+
+Node 26 is not in Fedora's repositories, so the image takes the official tarball and verifies it
+against the published `SHASUMS256.txt`; `libatomic` and `libstdc++` are installed explicitly because
+the base does not pull them in and `node --version` fails without them.
 
 **musl is therefore uncovered.** If a tool must run inside an Alpine container, this stack says
 nothing about whether it does. Stated here so it is a known gap rather than an implied guarantee.
-
-**A spike that measures real files mounts them read-only** (`-v <corpus>:/corpora:ro`) and reads
-them from there, because `/workspace` starts empty. On a host running Docker Desktop only paths in
-its File Sharing list can be mounted: anything else fails with `mounts denied`, and because the
-mounts are validated in order, one refused path hides whether the rest were fine. Podman has no such
-list, so **when a mount fails this way, run the same command with podman** rather than editing a
-global Docker setting — a spike that depends on one machine's File Sharing list is not reproducible
-from the repository (`AGENTS.md`, "no machine in the defaults").
 
 Two things the image does not give you yet (#32): **no dependencies installed** and **no `test:e2e`
 script**. A spike that needs either runs `npm ci` itself or copies `node_modules` in as a volume. Do

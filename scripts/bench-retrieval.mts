@@ -209,6 +209,17 @@ function environment(): Record<string, string | undefined> {
   return copy;
 }
 
+/** The OS release, so a number names the stack it was produced on. */
+function osRelease(): string {
+  try {
+    const text = readFileSync("/etc/os-release", "utf8");
+    const match = /^PRETTY_NAME="?(.*?)"?$/mu.exec(text);
+    return match?.[1] ?? "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
 function cosine(a: readonly number[], b: readonly number[]): number {
   let dot = 0;
   let normA = 0;
@@ -421,6 +432,7 @@ async function main(): Promise<number> {
   process.stdout.write(
     `\n${identity.line}\n${gpu}\n` +
       `corpus ${corpusNow.files} files, ${corpusNow.chunks} chunks, digest ${corpusNow.digest}\n` +
+      `os ${osRelease()}\n` +
       `queries ${golden.queries.length}, ${elapsed}s\n\n`,
   );
 
