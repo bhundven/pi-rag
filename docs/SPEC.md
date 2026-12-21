@@ -791,6 +791,14 @@ This also explains "Code scanning alerts: needs setup" on a repo where CodeQL is
 workflow was failing at checkout, so **no analysis ever ran on `main`**. Check
 `gh run list --workflow codeql.yml` before believing the settings card.
 
+**Verified after the fix:** `codeql` on a `push` succeeded for the first time and produced an
+analysis on `refs/heads/main` — the card should stop saying "needs setup" once that is indexed.
+
+**Remaining red, all one cause:** `check` fails at `actions/setup-node` because there is no
+`package-lock.json` to cache, and `release-please` fails with *"Missing required file:
+package.json"*. Both go green with the first implementation. `dependency-review` needs a dependency
+graph, which also needs `package.json`.
+
 **CodeQL** — `.github/workflows/codeql.yml`, language `javascript-typescript`, query suite
 `security-and-quality`, matching `scripts/codeql-local.sh` (§8). A local run with a different suite
 reports clean on code CI rejects.
