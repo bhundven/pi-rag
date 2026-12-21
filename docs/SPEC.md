@@ -81,8 +81,10 @@ change model-vs-model contention ratios. Do not conflate the two.
 
 ## 4. Decisions to keep
 
-**Storage: LanceDB.** Vector store plus a keyword index. Persist the keyword index rather than
-rebuilding it.
+**Storage: chosen by measurement, not inherited.** The store must hold vectors and support keyword
+search. It is selected by the comparison in §9, not assumed — LanceDB is the incumbent to beat, not
+the answer. Whatever wins goes behind a `types` interface so it stays replaceable. Persist the
+keyword index rather than rebuilding it per process.
 
 **Incremental indexing: git diff.** Three conditions make this correct — get them right and test
 them:
@@ -129,35 +131,7 @@ The previous version shipped quirk injection with **900 passing unit tests** and
 block twice into a resumed session, because the fake context had no session manager to read. Do not
 trust unit green.
 
-## 5. Scheduling — a new requirement, and the reason for this section
-
-Scheduling belongs at **this layer**, and nowhere below it. Verified per layer:
-
-| layer | why it cannot |
-|---|---|
-| linux | GPU priority classes exist, but promoting needs `CAP_SYS_NICE`, apps never request one, and the kernel cannot tell query from document work |
-| systemd | orders *units*; the collision is between *requests inside one service* |
-| llama.cpp | `--prio`/`--prio-batch` are **CPU thread** priority; no per-request GPU priority |
-| litellm | **not in the path** — the client talks straight to the embed/rerank endpoints |
-
-The embedder interface already carries the distinction:
-
-```ts
-async embed(texts: string[], purpose?: "query" | "document"): Promise<number[][]>
-```
-
-`purpose: "query"` **is** interactive; `"document"` **is** batch. The information exists only here.
-
-**Required:**
-
-1. **Two-tier admission.** Query embeds preempt document embeds at a chunk boundary.
-2. **Interactive-since timestamp.** Record when a query embed or rerank starts; the indexer checks
-   it before the next batch and defers if a search ran recently.
-3. **Fail open.** If the policy throws, submit the batch. A guard must never stall an index.
-
-**Success:** search stays near **1,348 ms** while a re-index runs, instead of 3,108 ms.
-
-## 5b. Capabilities to include, and where they come from
+## 5. Capabilities to include, and where they come from
 
 **Every claim below was verified by experiment or against source, not inherited.** A prior gap
 analysis was six-sevenths reliable: one of its seven claims was wrong (noted below). If you add to
@@ -246,7 +220,35 @@ extension. OpenCodeRAG's eval tuner/gate CLI: a golden set is workspace-specific
 appears", and tests are half the answer — so the two defaults should **not** be shared. Index tests;
 keep them out of *ranking* if that helps.
 
-## 5c. End-to-end testing in a container
+## 6. Scheduling — a new requirement, and the reason for this section
+
+Scheduling belongs at **this layer**, and nowhere below it. Verified per layer:
+
+| layer | why it cannot |
+|---|---|
+| linux | GPU priority classes exist, but promoting needs `CAP_SYS_NICE`, apps never request one, and the kernel cannot tell query from document work |
+| systemd | orders *units*; the collision is between *requests inside one service* |
+| llama.cpp | `--prio`/`--prio-batch` are **CPU thread** priority; no per-request GPU priority |
+| litellm | **not in the path** — the client talks straight to the embed/rerank endpoints |
+
+The embedder interface already carries the distinction:
+
+```ts
+async embed(texts: string[], purpose?: "query" | "document"): Promise<number[][]>
+```
+
+`purpose: "query"` **is** interactive; `"document"` **is** batch. The information exists only here.
+
+**Required:**
+
+1. **Two-tier admission.** Query embeds preempt document embeds at a chunk boundary.
+2. **Interactive-since timestamp.** Record when a query embed or rerank starts; the indexer checks
+   it before the next batch and defers if a search ran recently.
+3. **Fail open.** If the policy throws, submit the batch. A guard must never stall an index.
+
+**Success:** search stays near **1,348 ms** while a re-index runs, instead of 3,108 ms.
+
+## 7. End-to-end testing in a container
 
 A unit test proves what someone thought to assert. The pi harness proves what pi does with a return
 value. **A container proves the tool works against services it did not write.** That third layer is
@@ -401,7 +403,7 @@ Deliberately fake the *vectors*; do not fake the *protocol*.
 Not only a regression net. The stub profile exists so a claim can be **tested** rather than assumed:
 
 - measuring a ranking change means running the golden set before and after and printing the delta;
-- choosing a store means benchmarking the candidates on the same corpus (§5e);
+- choosing a store means benchmarking the candidates on the same corpus (§9);
 - showing a scheduler policy works means running it under injected load.
 
 The failure-injection knobs (wrong dimension, hang, 500, slow) are the mechanism: a falsifiable
@@ -441,7 +443,7 @@ Verified on 2026-12-21:
 
 Reuse it rather than rewriting it; the stub is the part that takes longest to get right.
 
-## 5d. Engineering practice
+## 8. Engineering practice
 
 ### Commits and PRs
 
@@ -565,9 +567,9 @@ the budget is three.
 The e2e layer exists to **test truths and validate falsities**. That means it is also the
 experiment bench:
 
-- To claim a ranking change helps, **measure it and print the difference** (see §8). A change that
+- To claim a ranking change helps, **measure it and print the difference** (see §12). A change that
   gains four cases and loses a different four is not an improvement.
-- To claim a storage choice is right, **benchmark the alternatives** (see §5e).
+- To claim a storage choice is right, **benchmark the alternatives** (see §9).
 - To claim a scheduler policy works, **run it under load and show the numbers**.
 
 Assumptions and guesses are not results. If a claim cannot be measured here, record it as an open
@@ -576,7 +578,7 @@ question rather than writing it as a fact.
 **No test may be CI-only.** Anything asserted in CI must run locally with the same command, or the
 feedback loop is too slow to be useful and commits thrash.
 
-## 5e. Storage and graph backends: decide by measurement, not by inheritance
+## 9. Storage and graph backends: decide by measurement, not by inheritance
 
 The previous implementation used **LanceDB** and never evaluated alternatives. That is not a
 decision, it is a default. This rewrite must choose deliberately.
@@ -609,7 +611,7 @@ than forcing one store to do both.
 **Do not adopt a server-backed store without a measured reason.** The install most likely to need
 this tool has one machine and no daemon budget.
 
-## 6. Rejected — do not re-research
+## 10. Rejected — do not re-research
 
 - **Prompt caching / whole-corpus prompting.** Beats RAG under ~200k tokens; a real workspace is
   far larger.
@@ -617,31 +619,37 @@ this tool has one machine and no daemon budget.
   cheaper form of it. Revisit only if the eval harness shows a retrieval gap.
 - **Late chunking.** A property of the embedding stack, not our code; incompatible with "any
   OpenAI-compatible endpoint".
-- **GraphRAG-style entity graphs.** Research pipeline whose numbers depend on its tuning corpus;
-  `find_usages` + `search_semantic` already covers its local-search shape. The one cheap, separable
-  idea is a generated directory summary.
+- **GraphRAG-style entity graphs.** An LLM entity-extraction and community-detection pipeline whose
+  numbers depend on its tuning corpus; `find_usages` + `search_semantic` already covers its
+  local-search shape. The one cheap, separable idea is a generated directory summary.
+  **Not the same as §9's graph option.** §9 allows storing *declaration, reference and import
+  edges* — structural facts already in the source, no LLM involved. That is a data model, not a
+  pipeline, and it is not rejected here.
 - **Vector recall for quirks.** See §4.
 
-## 7. Build order
+## 11. Build order
 
 Each step is independently testable and leaves the tool more useful than before.
 
 1. Config
 2. Chunking — pure, test first
 3. Embeddings client — with the dimension check that catches a silently wrong model
-4. Store — behind a `types` interface so LanceDB is replaceable
-5. Indexer — walk, chunk, embed, write; git-diff driven
-6. Keyword index — persisted
-7. Retrieval — vector + keyword fusion, per-file cap, adjacent merge, declaration boost
-8. `search_semantic` — **first milestone: it replaces the MCP server for a real task**
-9. `get_file_skeleton` — tree-sitter
-10. `find_usages`
-11. `wiki_graph` / `wiki_lint`
-12. Quirks
-13. **Scheduling policy** (§5) — needs 5 and 8 to exist first
-14. `describe_image` — the only tool that leaves the machine, so the only one that asks
+4. **Store evaluation** — benchmark the candidates (§9) on the fixture corpus and record the
+   numbers. This is a step, not a spike: without it the first implementation inherits the incumbent
+   by default and the comparison never happens.
+5. Store — the measured winner, behind a `types` interface so it stays replaceable
+6. Indexer — walk, chunk, embed, write; git-diff driven
+7. Keyword index — persisted
+8. Retrieval — vector + keyword fusion, per-file cap, adjacent merge, declaration boost
+9. `search_semantic` — **first milestone: it replaces the MCP server for a real task**
+10. `get_file_skeleton` — tree-sitter
+11. `find_usages`
+12. `wiki_graph` / `wiki_lint`
+13. Quirks
+14. **Scheduling policy** (§6) — needs 6 and 9 to exist first
+15. `describe_image` — the only tool that leaves the machine, so the only one that asks
 
-## 8. Definition of done
+## 12. Definition of done
 
 - `search_semantic` returns useful results on a workspace the agent has never seen, and a miss is
   visible in the output (file, lines, score) rather than silent.
@@ -650,19 +658,19 @@ Each step is independently testable and leaves the tool more useful than before.
   different four is not an improvement, and an average hides exactly that.
 - The gate exits non-zero when recall drops below the threshold the set declares.
 - `npm run test:pi` passes against the real CLI.
-- `npm run check` passes locally: typecheck, every linter in the table (§5d), unit, pi harness,
+- `npm run check` passes locally: typecheck, every linter in the table (§8), unit, pi harness,
   e2e (stub profile), codeql. **The same commands run in CI** — a local pass predicts a CI pass.
 - Every file type in the repository has a linter, and adding a new file type adds its linter in the
   same commit.
 - Every commit in the history passes `npm run check` on its own, so a bisect is meaningful.
-- The store choice is **recorded as a measured comparison**, not a default (§5e): at least the
+- The store choice is **recorded as a measured comparison**, not a default (§9): at least the
   incumbent LanceDB and one embedded alternative benchmarked on index time, query latency,
   recall/MRR, footprint and whether a daemon is required.
 - The tool works with **no** embedding endpoint configured for everything except search and index.
 - Nothing machine-specific appears in a default.
 - Commits follow Conventional Commits, small and blunt; PRs say what changed and why, briefly.
 
-## 9. Two traps worth stating explicitly
+## 13. Two traps worth stating explicitly
 
 - **The injected quirk block arrives as a user-role message *after* the prompt**, not before.
   Anything reading "the last user message" sees the block, not what the user typed. The pi harness
