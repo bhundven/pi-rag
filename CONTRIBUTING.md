@@ -44,12 +44,14 @@ PR descriptions: what changed and why it matters, in a few sentences. The review
 
 ## Where work is tracked
 
-[The project board](https://github.com/users/bhundven/projects/4) is the plan: what is next, what is
-in progress, what is left. Each issue says what "done" means. `docs/` records decisions and the
-evidence behind them, never status — a document that says something is not built is a bug.
+[The issue tracker](https://github.com/bhundven/pi-rag/issues) is the plan: what is next, what is
+in progress, what is left. Each issue says what "done" means; [#17](https://github.com/bhundven/pi-rag/issues/17)
+is the build order. `docs/` records decisions and the evidence behind them, never status — a document
+that says something is not built is a bug.
 
-Pick an item from the board rather than an idea from the prose, and move its card in the same pass as
-the work. A board update leaves no diff, so nothing else will catch a stale card.
+Pick an issue rather than an idea from the prose, and close it in the same pass as the work. The
+maintainer's board mirrors those issues by priority; it is private, so the tracker is the record
+everyone can read.
 
 ## Tests
 

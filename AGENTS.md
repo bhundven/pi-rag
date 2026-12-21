@@ -17,15 +17,19 @@ not the prose.
 
 | question | source of truth | read it with |
 |---|---|---|
-| what is next, what is left | [the pi-rag board](https://github.com/users/bhundven/projects/4) | Projects MCP `projects_list` / `projects_get`, or `gh project item-list 4 --owner @me` |
-| what "done" means for an item | its issue | Issues MCP `issue_read` / `list_issues` / `search_issues`, or `gh issue view <n>` |
+| what is next, what is left | [the pi-rag board](https://github.com/users/bhundven/projects/4) — **private**, so an agent authenticated as the maintainer can read it and nobody else can | Projects MCP `projects_list` / `projects_get`, or `gh project item-list 4 --owner @me` |
+| what "done" means for an item | its issue — the public form of the same plan | Issues MCP `issue_read` / `list_issues` / `search_issues`, or `gh issue view <n>` |
 | why a decision was made | `docs/SPEC.md`, `docs/LESSONS.md` | `read` |
 
 - **`Priority` is the build order**: P0 is the next step, P1 the path to the `search_semantic`
   milestone, P2 the rest of the build order and the gate, P3 after the milestone. Epic #17 holds the
-  15 build steps as sub-issues.
+  15 build steps as sub-issues; the pre-design spikes are epic #41, and P0 there comes first.
 - **Status is the project's `Status` field** — not an issue's planning status, not a document. One
-  place, or it disagrees with itself.
+  place, or it disagrees with itself. An item is done when it is closed **and** its card is `Done`.
+- **Never link the board from documentation a user reads** (README, CONTRIBUTING, `docs/`) — it is
+  private, so the URL is dead text to everyone but the maintainer. Point at the issue, the epic, or
+  the issues list instead. This file names the board because an agent holding the maintainer's
+  credentials is the one reader who can open it.
 - **Update the tracker in the same pass as the work.** A merged PR whose card stays in `Backlog` is a
   stale record, and a board update leaves no diff for a reviewer to catch (`docs/LESSONS.md`).
 - **A document must not state what is not yet built.** If a doc says "not yet implemented", that is a

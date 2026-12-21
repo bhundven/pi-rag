@@ -22,8 +22,8 @@ podman compose --profile stub -f compose.e2e.yaml up -d stub-embed stub-rerank s
 
 The **client image and the suite are issue #32.** `Dockerfile.e2e` copies `package.json` and `src/`,
 which land with the first implementation, so the whole stack cannot come up until then — start the
-stub services by name, as above. Live status is on the
-[board](https://github.com/users/bhundven/projects/4), not in this file.
+stub services by name, as above. Status is in the
+[issue tracker](https://github.com/bhundven/pi-rag/issues), not in this file.
 
 ## Stub profile — the default, and what CI runs
 
