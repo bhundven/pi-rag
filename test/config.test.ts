@@ -1,0 +1,238 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import {
+  ConfigError,
+  KEYS,
+  loadConfigFile,
+  resolveConfig,
+  describeConfig,
+  type ConfigLayers,
+} from "../src/config/index.js";
+
+function withFile(contents: string, layers: Omit<ConfigLayers, "file"> = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "pi-rag-config-"));
+  const path = join(dir, "pi-rag.json");
+  writeFileSync(path, contents);
+  return resolveConfig({
+    ...layers,
+    file: { path, values: loadConfigFile(path) },
+  });
+}
+
+function expectConfigError(run: () => unknown): ConfigError {
+  try {
+    run();
+  } catch (error) {
+    expect(error).toBeInstanceOf(ConfigError);
+    if (!(error instanceof ConfigError)) throw error;
+    return error;
+  }
+  throw new Error("expected a ConfigError, but nothing was thrown");
+}
+
+describe("defaults", () => {
+  it("gives every key a value with no layer supplied", () => {
+    const { values, sources } = resolveConfig();
+    for (const key of KEYS) {
+      expect(values[key.path], key.path).toBeDefined();
+      expect(sources[key.path], key.path).toBe("default");
+    }
+  });
+
+  it("puts no machine in any default", () => {
+    // docs/SPEC.md §2: no paths, hostnames, hardware, model names or ports.
+    for (const key of KEYS) {
+      const fallback = String(key.fallback);
+      expect(fallback, key.path).not.toMatch(
+        /:\/\/|localhost|127\.0\.0\.1|^\/|^\.\/|\\/u,
+      );
+    }
+  });
+
+  it("declares a unique environment variable per key", () => {
+    const names = KEYS.map((key) => key.env);
+    expect(new Set(names).size).toBe(names.length);
+    for (const name of names) expect(name).toMatch(/^PI_RAG_[A-Z0-9_]+$/u);
+  });
+
+  it("leaves machine-specific values unset rather than guessing them", () => {
+    const { values } = resolveConfig();
+    expect(values["embed.baseUrl"]).toBe("");
+    expect(values["embed.model"]).toBe("");
+    expect(values["index.dir"]).toBe("");
+  });
+});
+
+describe("file layer", () => {
+  it("applies a nested value and records the file as its source", () => {
+    const { values, sources } = withFile(
+      '{ "embed": { "baseUrl": "http://embeddings.test/v1" } }',
+    );
+    expect(values["embed.baseUrl"]).toBe("http://embeddings.test/v1");
+    expect(sources["embed.baseUrl"]).toBe("file");
+  });
+
+  it("rejects an unknown key by name and suggests the near miss", () => {
+    const error = expectConfigError(() =>
+      withFile('{ "embed": { "baseURL": "http://x.test/v1" } }'),
+    );
+    expect(error.message).toContain("embed.baseURL");
+    expect(error.key).toBe("embed.baseURL");
+    expect(error.hint).toContain("embed.baseUrl");
+  });
+
+  it("rejects a scalar where a section belongs", () => {
+    const error = expectConfigError(() =>
+      withFile('{ "embed": "http://x.test/v1" }'),
+    );
+    expect(error.message).toContain("`embed` is a section");
+  });
+
+  it("rejects a quoted number, because JSON already has a type for it", () => {
+    const error = expectConfigError(() =>
+      withFile('{ "chunk": { "maxChars": "2000" } }'),
+    );
+    expect(error.message).toContain("chunk.maxChars");
+    expect(error.message).toContain("must be a number");
+  });
+
+  it("names the file when the JSON is broken", () => {
+    const error = expectConfigError(() => withFile('{ "embed": '));
+    expect(error.message).toContain("not valid JSON");
+    expect(error.message).toContain("pi-rag.json");
+  });
+
+  it("names the file when it cannot be read", () => {
+    const error = expectConfigError(() =>
+      loadConfigFile("/nonexistent/pi-rag.json"),
+    );
+    expect(error.message).toContain("cannot read config file");
+  });
+
+  it("rejects a top-level array", () => {
+    const error = expectConfigError(() => withFile("[]"));
+    expect(error.message).toContain("must contain a JSON object");
+  });
+});
+
+describe("precedence", () => {
+  const layers: ConfigLayers = {
+    env: { PI_RAG_CHUNK_MAX_CHARS: "1000" },
+    cli: { "chunk.maxChars": 1500 },
+  };
+
+  it("lets the config file win over the command line and the environment", () => {
+    const { values, sources } = withFile(
+      '{ "chunk": { "maxChars": 1800 } }',
+      layers,
+    );
+    expect(values["chunk.maxChars"]).toBe(1800);
+    expect(sources["chunk.maxChars"]).toBe("file");
+  });
+
+  it("lets the command line win over the environment", () => {
+    const { values, sources } = resolveConfig(layers);
+    expect(values["chunk.maxChars"]).toBe(1500);
+    expect(sources["chunk.maxChars"]).toBe("cli");
+  });
+
+  it("falls back to the environment when nothing above it is set", () => {
+    const { values, sources } = resolveConfig({
+      env: { PI_RAG_CHUNK_MAX_CHARS: "1000" },
+    });
+    expect(values["chunk.maxChars"]).toBe(1000);
+    expect(sources["chunk.maxChars"]).toBe("env");
+  });
+
+  it("validates an overridden value in the layer it came from", () => {
+    // A file that wins must not hide a broken variable underneath it.
+    const error = expectConfigError(() =>
+      withFile('{ "chunk": { "maxChars": 1800 } }', {
+        env: { PI_RAG_CHUNK_MAX_CHARS: "lots" },
+      }),
+    );
+    expect(error.key).toBe("chunk.maxChars");
+    expect(error.layer).toBe("env");
+  });
+});
+
+describe("named errors on invalid values", () => {
+  it("rejects a malformed URL and says what a good one looks like", () => {
+    const error = expectConfigError(() =>
+      resolveConfig({ env: { PI_RAG_EMBED_BASE_URL: "localhost:8100" } }),
+    );
+    expect(error.message).toContain("embed.baseUrl");
+    expect(error.hint).toContain("https://host/v1");
+  });
+
+  it("rejects a non-integer from the environment without echoing it as a number", () => {
+    const error = expectConfigError(() =>
+      resolveConfig({ env: { PI_RAG_EMBED_TIMEOUT_MS: "30s" } }),
+    );
+    expect(error.message).toContain("embed.timeoutMs");
+    expect(error.message).toContain('"30s"');
+  });
+
+  it("rejects a value below the key's minimum", () => {
+    const error = expectConfigError(() =>
+      resolveConfig({ env: { PI_RAG_CHUNK_MAX_CHARS: "0" } }),
+    );
+    expect(error.message).toContain("an integer >= 1");
+  });
+
+  it("rejects an unknown environment variable for this package", () => {
+    const error = expectConfigError(() =>
+      resolveConfig({ env: { PI_RAG_EMBED_BAS_URL: "http://x.test/v1" } }),
+    );
+    expect(error.message).toContain("PI_RAG_EMBED_BAS_URL");
+  });
+
+  it("ignores environment variables that are not ours", () => {
+    const { values } = resolveConfig({
+      env: { PATH: "/usr/bin", HOME: "/home/someone" },
+    });
+    expect(values["chunk.maxChars"]).toBe(2000);
+  });
+
+  it("rejects an unknown command-line key", () => {
+    const error = expectConfigError(() =>
+      resolveConfig({ cli: { "embed.modelName": "m" } }),
+    );
+    expect(error.key).toBe("embed.modelName");
+    expect(error.layer).toBe("cli");
+  });
+});
+
+describe("describeConfig", () => {
+  it("reports every key with the layer it came from", () => {
+    const text = describeConfig(
+      withFile('{ "embed": { "model": "all-minilm" } }'),
+    );
+    for (const key of KEYS) expect(text).toContain(key.path);
+    expect(text).toMatch(/embed\.model\s+all-minilm\s+the config file/u);
+    expect(text).toMatch(/chunk\.maxChars\s+2000\s+the default/u);
+  });
+
+  it("names the settings that still need a value instead of implying a default", () => {
+    const text = describeConfig(resolveConfig());
+    expect(text).toContain("2 settings still need a value");
+    expect(text).toContain("embed.baseUrl");
+    expect(text).toContain("PI_RAG_EMBED_BASE_URL");
+  });
+
+  it("stops reporting a setting once it is set", () => {
+    const text = describeConfig(
+      resolveConfig({
+        env: {
+          PI_RAG_EMBED_BASE_URL: "http://x.test/v1",
+          PI_RAG_EMBED_MODEL: "m",
+        },
+      }),
+    );
+    expect(text).not.toContain("still need a value");
+  });
+});
