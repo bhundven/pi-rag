@@ -918,6 +918,29 @@ order of how much they cost:
 Do not solve this by removing `check` from the required list, and do not add a bypass rule for the
 bot: the version bump is the change most worth gating, since it publishes.
 
+### The first release is not 1.0.0
+
+release-please treats a manifest of `0.0.0` as "never released" and proposes **1.0.0** for the first
+release. For a repository with no implementation that is a false claim, and it is the version other
+projects will pin.
+
+Set the first release explicitly with a one-shot footer on a commit to `main`:
+
+```text
+Release-As: 0.1.0
+```
+
+`release-as` in `release-please-config.json` also works but persists until someone removes it — the
+footer applies once. Do not leave either in place after the release.
+
+**`changelog-type: github` only lists pull requests.** Work pushed straight to `main` does not appear,
+so a changelog can look empty while months of commits sit behind it. Two consistent options:
+
+- land changes through pull requests, so the changelog is complete; or
+- switch to the default changelog type, which lists commits.
+
+Do not mix them and then wonder why the notes are thin.
+
 ### Merge settings
 
 Squash-only, and delete the head branch on merge. Verified:
