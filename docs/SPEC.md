@@ -473,21 +473,44 @@ CI rejects. The local script must default to the CI suite. `codeql 2.27.7` is in
 
 ### Tooling status on the reference machine
 
-| tool | state |
-|---|---|
-| `codeql` 2.27.7 | installed |
-| `node` 26.15.1 (native type stripping, built-in test runner) | installed |
-| `gh`, `git` | installed |
-| **`eslint`** | **not installed — ask before adding** |
-| **`prettier`** | **not installed — ask before adding** |
+Global, under nvm (`node v26.15.1`). These are **developer tools, not project dependencies** — they
+do not count against the three-runtime-dependency budget:
 
-`tsc` and the Node built-in test runner cover typecheck and unit tests without a new dependency.
-Lint and format are the open question: ESLint plus a config is several packages, and
-`node --check` is not a substitute. **Do not install either without asking.** If a formatter is
-wanted, `prettier` with a minimal config is the smaller commitment.
+| tool | version | how |
+|---|---|---|
+| `node` | 26.15.1 | nvm; native type stripping + built-in test runner |
+| `tsc` | 7.1.2 | global |
+| `eslint` | 10.17.0 | global |
+| `typescript-eslint` | 8.76.0 | global |
+| `prettier` | 3.10.3 | global |
+| `codeql` | 2.27.7 | installed |
+| `gh`, `git` | current | installed |
 
-**Rule: if a tool is needed and not installed, ask — do not add it silently.** Every dependency in a
-toolchain is a maintenance cost, and this project has a three-runtime-dependency budget.
+**Verified behaviour, and one real constraint:**
+
+- `tsc --noEmit` and `node --test` cover typecheck and unit tests with no project dependency.
+- `prettier` runs entirely from the global install — no imports, no local `node_modules` needed.
+- **`eslint` binary runs globally, but its flat config cannot import global packages.** ESLint 10
+  loads `eslint.config.mjs` as standard ESM, and Node does not resolve bare specifiers from the
+  global root (`NODE_PATH` is ignored for ESM). Measured: a global `typescript-eslint` still fails
+  with `ERR_MODULE_NOT_FOUND`; an absolute path in the config works but hardcodes a machine path,
+  which violates §2.
+
+  **Therefore the lint gate needs one of:**
+  1. `typescript-eslint` (and `eslint`, if not already) as **devDependencies** — the conventional
+     answer, and what CI needs to be able to run the gate at all; or
+  2. a local `node_modules` symlink to the global packages, created by an `npm run lint:setup` step —
+     no committed machine path, but a setup step a CI user must know about; or
+  3. no ESLint: `tsc --noEmit` plus `prettier --check` only.
+
+  **This is an open decision for the implementer.** devDependencies (option 1) is the recommended
+  default: a lint gate that needs a private setup step is not a gate. Note that devDependencies are
+  not shipped, so they do not affect the runtime dependency budget.
+
+**Rule: if a tool is needed and not installed, ask — do not add it silently.** A toolchain is a
+maintenance cost. The distinction that matters: a **developer tool** (global, or a devDependency)
+costs nothing at runtime and must still be justified; a **runtime dependency** ships to the user and
+the budget is three.
 
 ### Tests are for establishing truth, not only for catching regression
 
