@@ -747,8 +747,10 @@ Required:
 - do **not** require signed commits or reviewer approval yet: a single-maintainer repo would block
   itself.
 
-`gh` commands are in the README once written; set them up early, because protection retrofitted
-after the first direct push has already failed once.
+**Live now**, with `enforce_admins: false`. That flag matters: until the first `package.json` exists,
+the `check` job cannot pass, so a required check would block an outside contributor's first PR. An
+admin can still merge or push while bootstrapping. **Turn `enforce_admins` on once the gate is
+green**, or protection is advisory for the only person it is meant to constrain.
 
 ### Security and quality
 
