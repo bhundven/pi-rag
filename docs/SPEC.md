@@ -319,7 +319,7 @@ From Docker's own documentation (`docs.docker.com/engine/network/drivers/host`):
 | `docker run --rm --network=host … :4000/health/liveliness` | ✅ `"I'm alive!"` (litellm) |
 | `docker run --rm --network=host` **real POST** to `:8100/v1/embeddings` | ✅ returned 1024-dim vectors from the **actual iGPU model** |
 | `docker compose -f … up` with `network_mode: host` | ✅ `{"status":"ok"}` |
-| `podman compose -f … up` | ❌ shells out to Docker's compose plugin, then looks for the **podman socket** and fails |
+| `podman compose -f … --profile stub up` | ✅ all three healthy, after the `podman-compose` package and the provider selection below |
 | `podman run --network=host` (no compose) | ✅ |
 
 Two conclusions the compose file must respect:
@@ -327,21 +327,27 @@ Two conclusions the compose file must respect:
 1. **`network_mode: host` in compose works on Docker.** Do not add `extra_hosts` or
    `host.docker.internal:host-gateway`; neither reaches a loopback-bound listener, and both are
    unnecessary once host networking is on.
-2. **`podman compose` is not the podman path on this box — and the cause is documented.** `podman
-   compose` is *by design* a thin wrapper around an external provider, and per its own help text:
+2. **`podman compose` works, but it needs a provider selected and a valid compose file.** Both were
+   required and both were found by testing:
+
+   `podman compose` is by design a thin wrapper around an external provider. Per its own help text:
    *"The default compose providers are docker-compose and podman-compose. **If installed,
    docker-compose takes precedence** since it is the original implementation."* So it picks Docker's
-   plugin, then sets up the podman socket, which is inactive here. Two fixes, pick one:
-   - **`dnf install podman-compose`** (available in Fedora as `podman-compose-1.6.0-2.fc45`) and
-     select it with `PODMAN_COMPOSE_PROVIDER=podman-compose` (or `compose_providers` in the
-     `[engine]` table of `containers.conf`);
-   - **start `podman.socket`** and use the stock `docker-compose` binary against it. The
-     podman-compose README documents this as a supported alternative, with one caveat: *"you lose the
-     process-model (e.g. `docker-compose build` will send a possibly large context tarball to the
-     daemon)"* — acceptable for an e2e test that does not build a large image. For podman,
-   either use plain `podman run --network=host`, install `podman-compose`, or start
-   `podman.socket` — pick one and document it. **Do not claim "podman compose works" without
-   testing it.**
+   plugin and then fails on the inactive podman socket. Fix:
+
+   ```bash
+   sudo dnf install podman-compose            # Fedora: podman-compose-1.6.0-2.fc45
+   export PODMAN_COMPOSE_PROVIDER=/usr/bin/podman-compose
+   ```
+
+   or set `compose_providers = ["/usr/bin/podman-compose"]` in the `[engine]` table of
+   `containers.conf`. Installing the package alone is **not** enough.
+
+   Separately, **`profiles: ["", "stub"]` is invalid** — Docker tolerated the empty string,
+   `podman-compose` rejected the services as "missing". Declare one profile name per service and
+   pass it explicitly:
+   - stub profile: `--profile stub` (required on both runtimes once an empty default is gone)
+   - host profile: `--profile host`
 
 Consequence for the spec: **take the endpoint from an environment variable and never hardcode it.**
 The compose file must work unchanged on both runtimes, and the docs must tell a Docker user to flip

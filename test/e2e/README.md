@@ -11,10 +11,24 @@ Dockerfile.e2e      the client image (the project supplies its own)
 test-fixtures/      a tiny workspace copied into /workspace for each run
 ```
 
+## Status
+
+The **stub services work today** on both runtimes, verified healthy:
+
+```bash
+docker compose -f compose.e2e.yaml --profile stub up -d stub-embed stub-rerank stub-chat
+podman compose --profile stub -f compose.e2e.yaml up -d stub-embed stub-rerank stub-chat
+```
+
+The **client image does not build yet** — `Dockerfile.e2e` copies `package.json` and `src/`, which
+land with the first implementation. Bringing up the whole stack therefore fails with
+`"/package.json": not found` until then. Start the stub services by name, as above, until the
+project exists.
+
 ## Stub profile — the default, and what CI runs
 
 ```bash
-docker compose -f compose.e2e.yaml up --abort-on-container-exit --exit-code-from pi-e2e
+docker compose -f compose.e2e.yaml --profile stub up --abort-on-container-exit --exit-code-from pi-e2e
 ```
 
 Three services on a compose network, one per role:
@@ -79,21 +93,29 @@ neither reaches a loopback-bound listener once host networking is on.
 
 ## podman
 
-`podman compose` is a thin wrapper and **prefers `docker-compose` when it is installed**. With both
-present, select podman's own provider, or it will hand off to Docker (and fail on the podman socket):
+Verified working. Two things are needed — the package alone is not enough.
 
 ```bash
 sudo dnf install podman-compose          # Fedora: podman-compose-1.6.0-2.fc45
 export PODMAN_COMPOSE_PROVIDER=/usr/bin/podman-compose
-podman compose -f compose.e2e.yaml up --abort-on-container-exit --exit-code-from pi-e2e
+podman compose --profile stub -f compose.e2e.yaml up \
+  --abort-on-container-exit --exit-code-from pi-e2e
 ```
 
-Or set it once in `~/.config/containers/containers.conf`:
+Set the provider once in `~/.config/containers/containers.conf` instead of every run:
 
 ```toml
 [engine]
 compose_providers = ["/usr/bin/podman-compose"]
 ```
+
+**Why the provider must be set:** `podman compose` is a thin wrapper, and per its own help text
+*"if installed, docker-compose takes precedence"*. It hands off to Docker's plugin, which then fails
+on the inactive podman socket.
+
+**Why the compose file changed:** services used `profiles: ["", "stub"]`. Docker tolerated the empty
+string; `podman-compose` reported them as "missing services". Each service now declares one profile,
+so `--profile stub` is required on both runtimes.
 
 Plain `podman run --network=host` also works and needs no provider at all.
 

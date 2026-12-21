@@ -29,7 +29,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.stub
-    profiles: ["", "stub"]
+    profiles: ["stub"]
     environment:
       STUB_SERVES: embeddings
       STUB_EMBED_DIM: "${STUB_EMBED_DIM:-1024}"
@@ -46,7 +46,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.stub
-    profiles: ["", "stub"]
+    profiles: ["stub"]
     environment:
       STUB_SERVES: rerank
       STUB_FAIL_MODE: "${STUB_FAIL_MODE:-none}"
@@ -62,7 +62,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.stub
-    profiles: ["", "stub"]
+    profiles: ["stub"]
     environment:
       STUB_SERVES: chat
     healthcheck:
