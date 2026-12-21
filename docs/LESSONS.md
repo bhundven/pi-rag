@@ -56,6 +56,49 @@ no reason to doubt it.
 So: **update the record in the same pass as the change**, and when the change was made outside git,
 read the file back against the API afterwards rather than trusting that you remembered.
 
+## One fact, several records
+
+A release is described in four objects: a commit on `main`, the manifest version, the git tag, and the
+`autorelease: pending` → `autorelease: tagged` label on its pull request. Each is written by a
+different step of one process.
+
+A failure partway through leaves the remainder looking fine, and the error names the symptom rather
+than the gap:
+
+```text
+Invalid previous_tag parameter
+```
+
+That appeared twice from one cause — the manifest claimed a version was released and no matching tag
+existed. release-please bumps the manifest when a release PR merges and tags in the same run; when
+tagging failed, the two disagreed permanently and nothing self-healed.
+
+### The failure that reports success
+
+Worse than that: the tag and release were created by hand, but the pull request label was never flipped
+to `autorelease: tagged`. Every later run then found a merged-but-untagged release PR and aborted **by
+design**:
+
+```text
+There are untagged, merged release PRs outstanding - aborting
+```
+
+No red build. No new release PR. Three commits landed and nothing appeared to be wrong, because the
+symptom was *absence*, not failure — and an aborted-by-design run exits successfully.
+
+| completed | not completed | presented as |
+|---|---|---|
+| PR merged, manifest bumped | tag creation | `Invalid previous_tag parameter` |
+| tag created by hand | GitHub release object | missing release page, no error |
+| tag and release created | label flipped to `tagged` | **silence** — no release PR ever again |
+
+So: **repairing a tool's partial state is not finished until every object it tracks agrees, and the
+tool proceeds on its own.** After intervening by hand, run it again and confirm it moves, rather than
+assuming the visible symptom was the whole problem.
+
+Where duplication is unavoidable — a version in `package.json`, `package-lock.json`, the manifest and a
+tag — verify they agree after any operation that touches one of them.
+
 ## Silent fallbacks, which are the most expensive kind
 
 Three shipped in one session:
