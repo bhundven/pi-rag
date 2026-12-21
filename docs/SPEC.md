@@ -783,42 +783,42 @@ this tool has one machine and no daemon budget.
 
 The repo is live: `github.com/bhundven/pi-rag`, public, default branch `main`, pushed.
 
-**Current state, checked:**
+Everything described below is **live**, and each item was verified through the API rather than
+assumed — several were believed configured and were not. The order of this section is the order they
+were established in, not their importance.
 
-| item | state |
-|---|---|
-| branch protection on `main` | **none** (API returns 404) |
-| wiki | enabled |
-| discussions | **enabled** |
-| community standards | missing — no `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, issue/PR templates |
-| CodeQL / security | not configured |
+### Branch protection and merge settings
 
-### Branch protection on `main`
+Live state, verified via API:
 
-Required:
+| rule | value | why |
+|---|---|---|
+| required status checks | `check` | one aggregate check, so adding a linter does not mean editing the rule |
+| pull request required | **yes** | no direct pushes to `main`, including from the maintainer |
+| require branches up to date (`strict`) | **no** | see below |
+| linear history | **no** | see below |
+| enforce for admins (`enforce_admins`) | **true** | protection the only committer can ignore is advisory |
+| force pushes / deletions | blocked | |
+| delete head branch on merge | yes | half the pruning problem solved |
 
-- **require a pull request** before merging; no direct pushes.
-- **require the `check` job to pass** — the same aggregate gate §8 defines. One required check, not
-  one per linter, so adding a linter does not require editing the branch rule.
-- **require branches be up to date** (`strict`) before merge. This is the rule that makes a release
-  PR go `BEHIND` after any push to `main`, and release-please will not rebase it (see "Release pull
-  requests and required checks"). Either accept one `gh pr update-branch --rebase` per release, or
-  drop `strict` and let the required `check` carry the guarantee.
-- **do not require linear history.** It is redundant: `allow_merge_commit` and `allow_rebase_merge`
-  are both off, so the only way to merge is a squash, and a squash always lands one commit on top of
-  the base. The requirement added nothing except a blocked merge whenever a fast-forward was not
-  possible. Keep the merge-method settings as the thing that guarantees linear history.
-- **delete the head branch on merge** automatically, which is half the pruning problem solved.
-- do **not** require signed commits or reviewer approval yet: a single-maintainer repo would block
-  itself.
+`allow_squash_merge` true, `allow_merge_commit` false, `allow_rebase_merge` false,
+`delete_branch_on_merge` true, `allow_update_branch` true. No signed-commit or reviewer requirement:
+a single maintainer cannot approve their own PR and would block themselves.
 
-**Live now with `enforce_admins: true`** — admins are bound by the same rules, so a direct push to
-`main` is rejected for the maintainer too. That is the point: protection that the only committer can
-ignore is advisory.
+**`enforce_admins.enabled` names the restriction, not the exemption.** `true` applies the rules to
+administrators; `false` exempts them. During bootstrap it was `false`, because the required `check`
+could not pass before a `package.json` existed and would have locked the only maintainer out.
 
-During bootstrap the flag was `false`, because the required `check` could not pass before a
-`package.json` existed and it would have locked the maintainer out. Turn it on the moment the gate is
-reliably green, which is where it stands now.
+**`strict` is off on purpose.** It makes every open PR go `BEHIND` on each push to `main`, and
+release-please will not rebase its own PR, so every release needed a manual
+`gh pr update-branch --rebase`. Squash-only merging already prevents the interleaving that `strict`
+guards against.
+
+**Linear history is off on purpose.** It is redundant: `allow_merge_commit` and `allow_rebase_merge`
+are both off, so the only way to merge is a squash, and a squash always lands one commit on the base.
+
+**Set these with `gh repo edit --<flag>=false`, not a raw `PATCH` body.** The JSON form can return
+`200` and echo the change while not persisting it.
 
 ### Security and quality
 
@@ -974,22 +974,6 @@ Options, cheapest first:
 Do not solve this by removing `check` from the required list, and do not add a bypass rule for the
 bot: the version bump is the change most worth gating, since it publishes.
 
-### Branch protection, as configured
-
-| rule | value |
-|---|---|
-| required status checks | `check` |
-| pull request required | **yes** — no direct pushes to `main` |
-| require branches up to date (`strict`) | **yes** |
-| linear history | **no** — squash-only merge settings already guarantee it |
-| enforce for admins (`enforce_admins`) | **true — admins bound** |
-| force pushes / deletions | blocked |
-| delete head branch on merge | yes |
-
-**`enforce_admins.enabled` names the restriction, not the exemption.** `true` means the rules apply
-to administrators; `false` exempts them. It is `true` here, which is what makes "no direct pushes to
-`main`" a rule rather than a habit.
-
 ### Artefacts and registries
 
 Three channels, and they are not interchangeable.
@@ -1049,10 +1033,8 @@ Exercised end to end on 2026-12-21, `v0.1.0` being the first:
 | squash merge | `chore(release): 0.1.0` with a body stating why the bootstrap release carries no feature |
 | tag and release | created by release-please on the next push: `pi-rag-v0.1.0` |
 
-**The tag carries the component name** (`pi-rag-v0.1.0`) because a manifest release defaults to
-`include-component-in-tag: true`. For a single-package repository `v0.1.0` is the conventional form;
-set `"include-component-in-tag": false` in `release-please-config.json` *before the first release*, or
-accept the prefixed form permanently. Changing it afterwards leaves the old tag in place.
+That run produced `pi-rag-v0.1.0`, because a manifest release prefixes the component by default. The
+tag format, and why changing it afterwards is costly, is covered in **Artefacts and registries**.
 
 ### When to merge a release PR
 
@@ -1120,20 +1102,6 @@ so a changelog can look empty while months of commits sit behind it. Two consist
 - switch to the default changelog type, which lists commits.
 
 Do not mix them and then wonder why the notes are thin.
-
-### Merge settings
-
-Squash-only, and delete the head branch on merge. Verified:
-
-```text
-allow_squash_merge  true      allow_merge_commit  false
-allow_rebase_merge  false     delete_branch_on_merge  true
-allow_update_branch true
-```
-
-Set these with `gh repo edit --<flag>=false` syntax, **not** a raw `PATCH` body — the JSON form is
-silently ignored while still returning `200` and echoing the change. That is the second GitHub API
-trap worth knowing: a write can report success and not persist.
 
 ### Community standards
 
