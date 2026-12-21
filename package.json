@@ -1,5 +1,5 @@
 {
-  "name": "pi-rag",
+  "name": "@bhundven/pi-rag",
   "version": "0.1.0",
   "description": "Semantic code search, skeletons, usage lookup and a quirk memory for the pi coding agent.",
   "type": "module",
@@ -8,7 +8,8 @@
     "node": ">=22"
   },
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -16,7 +17,10 @@
     "lint:md": "markdownlint-cli2",
     "format": "prettier --check \"**/*.{json,yaml,yml,ts}\"",
     "test": "vitest --run",
-    "check": "npm run typecheck && npm run lint && npm run lint:md && npm run format && npm test"
+    "check": "npm run typecheck && npm run lint && npm run lint:md && npm run format && npm test && npm run build && npm run package:verify",
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "package:verify": "node --experimental-strip-types scripts/verify-package.mts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
@@ -26,5 +30,35 @@
     "prettier": "^3.10.3",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bhundven/pi-rag.git"
+  },
+  "homepage": "https://github.com/bhundven/pi-rag#readme",
+  "bugs": {
+    "url": "https://github.com/bhundven/pi-rag/issues"
+  },
+  "keywords": [
+    "pi",
+    "pi-extension",
+    "rag",
+    "semantic-search",
+    "code-search",
+    "local-llm",
+    "llama.cpp",
+    "tree-sitter"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }

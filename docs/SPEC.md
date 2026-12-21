@@ -986,6 +986,44 @@ bot: the version bump is the change most worth gating, since it publishes.
 `true` once the gate is reliably green; until then it is what keeps a bootstrap from locking the only
 maintainer out.
 
+### Artefacts and registries
+
+Three channels, and they are not interchangeable.
+
+| channel | who can install | when |
+|---|---|---|
+| **release asset tarball** (`pi-rag-<v>.tgz` + `SHA256SUMS`) | anyone — no credentials | always, on every release |
+| **npmjs** (`@bhundven/pi-rag`) | anyone | while the maintainer's 2FA and the package name are sorted out |
+| **GitHub Packages** | **only with a token**, even though the package is public | mirror, to prove the artefact publishes |
+
+**GitHub Packages is a mirror, not a fallback for users.** GitHub's own documentation is explicit:
+*"You need an access token to publish, install, and delete private, internal, and **public**
+packages."* So `npm install @bhundven/pi-rag` against `npm.pkg.github.com` needs a `.npmrc` with a
+token. It is worth publishing there because it exercises `npm publish` end to end while npmjs is
+unreachable, and because a second copy of the artefact is cheap. It is not worth telling a user to
+install from it.
+
+**The package name is scoped, the asset filename is not.** `@bhundven/pi-rag` is the registry name and
+always comes from `package.json`. `npm pack` names a tarball after the full package name, so a scoped
+package produces `bhundven-pi-rag-<v>.tgz` — which reads as a package called `bhundven-pi-rag` that
+does not exist, and a scope cannot be doubled. The workflow renames the asset to
+`pi-rag-<v>.tgz`; the registry name is untouched.
+
+```bash
+gh release download v0.2.0 --pattern '*.tgz' --pattern SHA256SUMS
+sha256sum -c SHA256SUMS
+tar xzf pi-rag-0.2.0.tgz
+```
+
+**Tags are `v<version>`.** `include-component-in-tag: false` is required for that; without it a
+manifest release prefixes the component (`pi-rag-v0.1.0`, which is what the first release got before
+the setting existed).
+
+**The tarball is verified, not assumed.** `npm run package:verify` reads
+`npm pack --dry-run --json` and fails when the entry file is absent or a source, test or script file
+is included. `files` alone is not a guarantee — `CHANGELOG.md` had to be listed explicitly, and its
+absence was only found by running the check.
+
 ### Verified release flow
 
 Exercised end to end on 2026-12-21, `v0.1.0` being the first:
