@@ -114,7 +114,7 @@ function bytesOnDisk(dir: string): number {
 
 /** LanceDB — the incumbent, with FTS as its keyword leg when indexable. */
 const lancedb: Candidate = {
-  name: "lancedb",
+  name: process.env["LANCEDB_ANN"] === "0" ? "lancedb-flat" : "lancedb-ivf",
   async open(dir) {
     const lancedbModule = await import("@lancedb/lancedb");
     const db = await lancedbModule.connect(dir);
@@ -126,11 +126,16 @@ const lancedb: Candidate = {
           "chunks",
           rows.map((row) => ({ id: row.id, path: row.path, text: row.text, vector: row.vector })),
         );
-        // Its ANN index, or LanceDB is doing an exact scan like sqlite-vec and the
-        // comparison measures nothing it claims to. This was missing at first.
-        await table.createIndex("vector", {
-          config: lancedbModule.Index.ivfPq({ metricType: "cosine" }),
-        });
+        // Two questions need two rows. With its ANN index, LanceDB answers "what do
+        // I get if I ship it". Without one it does the same exact scan as
+        // sqlite-vec, which isolates the store from the approximation — and shows
+        // what the ANN costs in recall as well as what it saves in time.
+        // LANCEDB_ANN=0 measures the flat variant.
+        if (process.env["LANCEDB_ANN"] !== "0") {
+          await table.createIndex("vector", {
+            config: lancedbModule.Index.ivfPq({ metricType: "cosine" }),
+          });
+        }
         try {
           await table.createIndex("text", { config: lancedbModule.Index.fts() });
         } catch {
