@@ -799,9 +799,14 @@ Required:
 - **require a pull request** before merging; no direct pushes.
 - **require the `check` job to pass** — the same aggregate gate §8 defines. One required check, not
   one per linter, so adding a linter does not require editing the branch rule.
-- **require branches be up to date** before merge (squash merges make stale branches cheap to
-  recreate).
-- **require linear history** — this repo squash-merges only.
+- **require branches be up to date** (`strict`) before merge. This is the rule that makes a release
+  PR go `BEHIND` after any push to `main`, and release-please will not rebase it (see "Release pull
+  requests and required checks"). Either accept one `gh pr update-branch --rebase` per release, or
+  drop `strict` and let the required `check` carry the guarantee.
+- **do not require linear history.** It is redundant: `allow_merge_commit` and `allow_rebase_merge`
+  are both off, so the only way to merge is a squash, and a squash always lands one commit on top of
+  the base. The requirement added nothing except a blocked merge whenever a fast-forward was not
+  possible. Keep the merge-method settings as the thing that guarantees linear history.
 - **delete the head branch on merge** automatically, which is half the pruning problem solved.
 - do **not** require signed commits or reviewer approval yet: a single-maintainer repo would block
   itself.
@@ -964,6 +969,22 @@ Options, cheapest first:
 
 Do not solve this by removing `check` from the required list, and do not add a bypass rule for the
 bot: the version bump is the change most worth gating, since it publishes.
+
+### Branch protection, as configured
+
+| rule | value |
+|---|---|
+| required status checks | `check` |
+| require branches up to date (`strict`) | **yes** |
+| linear history | **no** — squash-only merge settings already guarantee it |
+| enforce for admins (`enforce_admins`) | **false — admins are exempt** |
+| force pushes / deletions | blocked |
+| delete head branch on merge | yes |
+
+**`enforce_admins.enabled` names the restriction, not the exemption.** `false` means the rules do
+*not* apply to administrators, so an admin can push to `main` or merge past a red check. Set it to
+`true` once the gate is reliably green; until then it is what keeps a bootstrap from locking the only
+maintainer out.
 
 ### When to merge a release PR
 
