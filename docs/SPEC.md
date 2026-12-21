@@ -754,13 +754,45 @@ green**, or protection is advisory for the only person it is meant to constrain.
 
 ### Security and quality
 
-- **CodeQL**, `.github/workflows/codeql.yml`, language `javascript-typescript`, query suite
-  `security-and-quality` — the same suite `scripts/codeql-local.sh` runs locally (§8). A local run
-  with a different suite reports clean on code CI rejects.
-- **dependency review** on pull requests (`actions/dependency-review-action`), failing on a new
-  dependency with a known vulnerability.
-- **Dependabot** for npm and GitHub Actions, grouped monthly to avoid PR noise.
-- **secret scanning** and **push protection**: enable in repository settings; free for public repos.
+**Live now, verified via API:**
+
+| setting | state |
+|---|---|
+| secret scanning | enabled |
+| secret scanning push protection | **enabled** |
+| Dependabot alerts | **enabled** |
+| Dependabot security updates | **enabled** |
+| private vulnerability reporting | **enabled** |
+| CodeQL (workflow) | running; an analysis has uploaded |
+| `secret_scanning_validity_checks` | **disabled — API refuses the change** |
+| `secret_scanning_non_provider_patterns` | **disabled — API refuses the change** |
+
+The last two persist as `disabled` even though `PATCH` echoes the new value back. Treat them as
+tier-gated: try once from the repository Settings UI, and if it is unavailable there, leave it and
+do not keep retrying the API.
+
+**CodeQL** — `.github/workflows/codeql.yml`, language `javascript-typescript`, query suite
+`security-and-quality`, matching `scripts/codeql-local.sh` (§8). A local run with a different suite
+reports clean on code CI rejects.
+
+**Dependency review** — `actions/dependency-review-action` on pull requests. Needs a dependency
+graph, so it only passes once `package.json` exists.
+
+**Dependabot** — `.github/dependabot.yml`, npm and GitHub Actions, grouped monthly.
+
+### Merge settings
+
+Squash-only, and delete the head branch on merge. Verified:
+
+```text
+allow_squash_merge  true      allow_merge_commit  false
+allow_rebase_merge  false     delete_branch_on_merge  true
+allow_update_branch true
+```
+
+Set these with `gh repo edit --<flag>=false` syntax, **not** a raw `PATCH` body — the JSON form is
+silently ignored while still returning `200` and echoing the change. That is the second GitHub API
+trap worth knowing: a write can report success and not persist.
 
 ### Community standards
 
