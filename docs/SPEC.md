@@ -559,7 +559,7 @@ Two layers, same commands, so a local failure predicts a CI failure:
 | gate | local (`npm run check`) | CI |
 |---|---|---|
 | typecheck | `tsc --noEmit` | same |
-| lint: ts | `eslint .` | same |
+| lint: ts | `oxlint --type-aware --deny-warnings` | same |
 | lint: md | `markdownlint-cli2 "**/*.md"` | same |
 | lint: sh | `shellcheck test/e2e/*.sh scripts/*.sh` | same |
 | lint: docker | `hadolint Dockerfile* test/e2e/Dockerfile*` | same |
@@ -583,10 +583,24 @@ CI rejects. The local script must default to the CI suite. `codeql 2.27.7` is in
 `package.json` and `package-lock.json` are committed. The lockfile is required — CI caches on it and
 `npm ci` refuses without it.
 
-**TypeScript is pinned to `^6.0.3`, not 7.** `typescript-eslint` declares
-`typescript >=4.8.4 <6.1.0`; installing TypeScript 7 fails `npm install` with `ERESOLVE`, and no
-released `typescript-eslint` supports it yet. Typecheck runs the same compiler as lint, so they
-cannot diverge. Move to 7 when `typescript-eslint` widens the range — not before.
+**TypeScript 7.1, with `oxlint` for linting.** `typescript-eslint` requires the compiler API and
+declares `typescript >=4.8.4 <6.1.0`, so it refuses TypeScript 7 outright:
+
+```text
+Error: typescript-eslint does not support TS 7.0.
+```
+
+**Do not pin TypeScript back to 6 to satisfy it.** Use `oxlint --type-aware`, which needs no compiler
+API. Measured:
+
+| stack | packages installed | works with TS 7.1 |
+|---|---|---|
+| `eslint` + `typescript-eslint` | **71** | ❌ refuses |
+| `oxlint` + `oxlint-tsgolint` | **4** | ✅ type-aware rules fire |
+
+`oxlint --type-aware` genuinely runs type-aware rules — verified by making `no-floating-promises`
+fail, which cannot be detected without type information. `tsc` (7.1.2) still does typecheck.
+Removing 67 transitive packages from a security-sensitive toolchain is the larger win.
 
 **No runtime dependencies yet.** `dependencies` is empty on purpose: storage is a measured choice
 (§9), so the store is not installed until the comparison picks one. Dev dependencies carry the
@@ -605,9 +619,9 @@ do not count against the three-dependency budget:
 | tool | version |
 |---|---|
 | `node` | 26.15.1 (native type stripping, built-in test runner) |
-| `tsc` | 7.1.2 |
-| `eslint` | 10.17.0 |
-| `typescript-eslint` | 8.76.0 |
+| `tsc` | 7.1.2 (TypeScript 7.1.2) |
+| `oxlint` | 1.98.0 |
+| `oxlint-tsgolint` | 7.1.2000 (matches TS 7.1) |
 | `prettier` | 3.10.3 |
 | `markdownlint-cli2` | 0.25.0 (`markdownlint` 0.42.2) |
 | `actionlint` | 1.7.12 |
@@ -622,7 +636,7 @@ that type.** A file that nothing checks is a file that drifts.
 
 | file type | tool | status here |
 |---|---|---|
-| `.ts`, `.mts` | `eslint` + `typescript-eslint` | installed (see the resolution constraint below) |
+| `.ts`, `.mts` | `oxlint --type-aware` + `oxlint-tsgolint` | installed |
 | `.md` | `markdownlint-cli2` 0.25.0 | installed — already flags real issues in `test/e2e/README.md` |
 | `Dockerfile*`, `*.dockerfile` | `hadolint` 2.15.1 | **not installed** — packaged in Fedora (`dnf install hadolint`) |
 | `.github/workflows/*.yml` | `actionlint` 1.7.12 | installed — needs `.github/workflows/` to exist |
@@ -658,15 +672,13 @@ Three categories, and the distinction matters for CI:
 3. **Project `devDependencies`**: what CI installs from `package-lock.json` in one step. Use this
    for anything whose version affects a pass/fail result.
 
-**The eslint resolution constraint, measured.** ESLint's flat config is loaded as standard ESM, and
-Node does not resolve bare specifiers from the global root — `NODE_PATH` is ignored for ESM. A
-globally installed `typescript-eslint` still fails with `ERR_MODULE_NOT_FOUND`. An absolute path in
-the config works but hardcodes a machine path, violating §2.
+**Why `oxlint` rather than `eslint`.** `typescript-eslint` needs the compiler API, which TypeScript 7
+does not expose compatibly, so it refuses TS 7. `oxlint` parses TypeScript itself and its companion
+`oxlint-tsgolint` supplies type-aware rules — measured working on 7.1.2, and it is 4 packages against
+71. That also removes the whole class of flat-config ESM resolution problems: there is no config
+module importing parser packages.
 
-**Therefore `eslint`, `typescript-eslint` and `markdownlint-cli2` belong in `devDependencies`**, not
-only on the developer's machine. `prettier` has no imports of its own and can stay global for local
-use, but CI should still pin it. devDependencies do not ship, so the three-runtime-dependency budget
-is untouched.
+Pin `typescript` in `devDependencies` so the local typecheck and CI use the same compiler.
 
 **Rule: if a tool is needed and not installed, ask — do not add it silently.** A toolchain is a
 maintenance cost. The distinction that matters: a **developer tool** (global, or a devDependency)

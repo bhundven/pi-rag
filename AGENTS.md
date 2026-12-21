@@ -29,7 +29,7 @@ measurements and design belong in [`docs/SPEC.md`](docs/SPEC.md) — read that b
 
 | type | command |
 |---|---|
-| `.ts` | `eslint .` |
+| `.ts` | `oxlint --type-aware --deny-warnings` |
 | `.md` | `markdownlint-cli2` (config: `.markdownlint-cli2.yaml`) |
 | `.sh` | `shellcheck test/e2e/*.sh scripts/*.sh` |
 | Dockerfile | `hadolint Dockerfile* test/e2e/Dockerfile*` |
@@ -62,8 +62,9 @@ are unavailable — fall back to `read` and `grep` rather than assuming a missin
 
 - **Markdown is markdownlint's job, not prettier's.** Running both fights over line wrap and table
   pipes.
-- **ESLint's flat config cannot import global packages.** Node ESM ignores `NODE_PATH`; a globally
-  installed `typescript-eslint` still fails. That is why lint packages belong in `devDependencies`.
+- **Linting TypeScript uses `oxlint`, not `typescript-eslint`.** `typescript-eslint` needs the
+  compiler API and refuses TypeScript 7; `oxlint --type-aware` does not, and pulls 4 packages
+  instead of 71.
 - **This is a pi extension, not an OpenCode plugin.** Do not assume API or behaviour parity with
   other harnesses.
 - **No machine in the defaults.** No paths, hostnames, hardware, model names or ports in code or
