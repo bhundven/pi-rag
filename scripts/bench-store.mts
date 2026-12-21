@@ -126,6 +126,11 @@ const lancedb: Candidate = {
           "chunks",
           rows.map((row) => ({ id: row.id, path: row.path, text: row.text, vector: row.vector })),
         );
+        // Its ANN index, or LanceDB is doing an exact scan like sqlite-vec and the
+        // comparison measures nothing it claims to. This was missing at first.
+        await table.createIndex("vector", {
+          config: lancedbModule.Index.ivfPq({ metricType: "cosine" }),
+        });
         try {
           await table.createIndex("text", { config: lancedbModule.Index.fts() });
         } catch {
@@ -199,7 +204,7 @@ const sqliteVec: Candidate = {
 
 /** Turso — SQLite-compatible with a DiskANN index and FTS5 as the keyword leg. */
 const turso: Candidate = {
-  name: "turso",
+  name: "turso-0.8.4 (no vector support — see libsql)",
   async open(dir) {
     const { connect } = await import("@tursodatabase/database");
     const db = await connect(join(dir, "store.db"));
@@ -243,7 +248,51 @@ const turso: Candidate = {
   },
 };
 
-const CANDIDATES: readonly Candidate[] = [lancedb, sqliteVec, turso];
+/** libSQL — DiskANN via `libsql_vector_idx`, FTS5 for the keyword leg. */
+const libsql: Candidate = {
+  name: "libsql",
+  async open(dir) {
+    const { createClient } = await import("@libsql/client");
+    const db = createClient({ url: `file:${join(dir, "store.db")}` });
+    return {
+      async write(rows, dimension) {
+        await db.execute(
+          `CREATE TABLE chunks(id INTEGER PRIMARY KEY, path TEXT, text TEXT, embedding F32_BLOB(${dimension}))`,
+        );
+        await db.execute("CREATE INDEX chunks_vec ON chunks(libsql_vector_idx(embedding))");
+        await db.execute("CREATE VIRTUAL TABLE fts USING fts5(id UNINDEXED, text)");
+        for (const row of rows) {
+          await db.execute({
+            sql: "INSERT INTO chunks(id, path, text, embedding) VALUES (?, ?, ?, vector32(?))",
+            args: [row.id, row.path, row.text, JSON.stringify(row.vector)],
+          });
+          await db.execute({ sql: "INSERT INTO fts(id, text) VALUES (?, ?)", args: [row.id, row.text] });
+        }
+      },
+      async vector(query, k) {
+        const result = await db.execute({
+          sql: "SELECT c.id AS id FROM vector_top_k('chunks_vec', vector32(?), ?) v JOIN chunks c ON c.id = v.id",
+          args: [JSON.stringify(query), k],
+        });
+        return result.rows.map((row, position) => readHit(row, () => -position));
+      },
+      async keyword(query, k) {
+        const match = ftsQuery(query);
+        if (match === "") return [];
+        const result = await db.execute({
+          sql: "SELECT id, bm25(fts) AS rank FROM fts WHERE fts MATCH ? ORDER BY rank LIMIT ?",
+          args: [match, k],
+        });
+        return result.rows.map((row) => readHit(row, (record) => -numberOf(record, "rank")));
+      },
+      async close() {
+        db.close();
+      },
+    };
+  },
+};
+
+const CANDIDATES: readonly Candidate[] = [lancedb, sqliteVec, libsql, turso];
 
 function percentile(values: readonly number[], fraction: number): number {
   if (values.length === 0) return 0;

@@ -26,6 +26,7 @@
   },
   "devDependencies": {
     "@lancedb/lancedb": "^0.42.1",
+    "@libsql/client": "^0.18.0",
     "@tursodatabase/database": "^0.8.4",
     "@types/node": "^26.6.12",
     "markdownlint-cli2": "^0.25.0",
