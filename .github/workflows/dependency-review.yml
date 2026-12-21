@@ -9,6 +9,8 @@ permissions:
 
 jobs:
   review:
+    env:
+      GIT_DEFAULT_HASH: sha256
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

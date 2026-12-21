@@ -771,6 +771,26 @@ The last two persist as `disabled` even though `PATCH` echoes the new value back
 tier-gated: try once from the repository Settings UI, and if it is unavailable there, leave it and
 do not keep retrying the API.
 
+**Every workflow must set `GIT_DEFAULT_HASH: sha256`.** This repository uses SHA-256 object ids,
+and `actions/checkout` runs `git init`, which defaults to SHA-1. A SHA-1 client fetching a SHA-256
+commit by id fails with a misleading error:
+
+```text
+fatal: couldn't find remote ref 265d682b22e9...
+```
+
+That happens on **every push event** (checkout fetches a commit id) and never on `pull_request`
+(checkout fetches a merge ref by name) — which is why the symptom looks intermittent and confusing.
+`GIT_DEFAULT_HASH: sha256` at job level makes `init` match the repository. Verified locally by
+reproducing the exact fetch.
+
+Upstream: `actions/checkout#1843` is **open** (reported 2024-08); two fixes (#2011, #2126) were
+closed and #1945 is still unmerged. Do not upgrade past this workaround until it lands.
+
+This also explains "Code scanning alerts: needs setup" on a repo where CodeQL is configured: the
+workflow was failing at checkout, so **no analysis ever ran on `main`**. Check
+`gh run list --workflow codeql.yml` before believing the settings card.
+
 **CodeQL** — `.github/workflows/codeql.yml`, language `javascript-typescript`, query suite
 `security-and-quality`, matching `scripts/codeql-local.sh` (§8). A local run with a different suite
 reports clean on code CI rejects.

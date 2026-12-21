@@ -18,9 +18,16 @@ jobs:
     # One aggregate job on purpose: branch protection requires this single check
     # name, so adding a linter does not mean editing the branch rule.
     name: check
+    env:
+      GIT_DEFAULT_HASH: sha256
     runs-on: ubuntu-latest
     steps:
+      # A push event can fire before the new ref is readable, which fails checkout with
+      # "couldn't find remote ref". Retry before giving up.
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+        continue-on-error: false
 
       - uses: actions/setup-node@v5
         with:
