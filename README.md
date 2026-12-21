@@ -5,15 +5,15 @@ wiki, and a quirk memory — running against local models over an OpenAI-compati
 
 ## Status
 
-Pre-implementation. **What is built, what is next and what is left live on the [project
-board](https://github.com/users/bhundven/projects/4)** — this file does not track it. The build
+Pre-implementation. **What is built, what is next and what is left live in the [issue
+tracker](https://github.com/bhundven/pi-rag/issues)** — this file does not track it. The build
 specification is [`docs/SPEC.md`](docs/SPEC.md); the end-to-end stack is at [`test/e2e/`](test/e2e/).
 
 ## Start here
 
 | document | what it is |
 |---|---|
-| [project board](https://github.com/users/bhundven/projects/4) | the plan: status, priority and what is left. Issues hold the acceptance criteria |
+| [issues](https://github.com/bhundven/pi-rag/issues) | what is planned, in progress and left. Each issue states what done means; [#17](https://github.com/bhundven/pi-rag/issues/17) is the build order |
 | [`docs/SPEC.md`](docs/SPEC.md) | the build spec: measured facts, decisions, build order, definition of done |
 | [`test/e2e/README.md`](test/e2e/README.md) | the containerised e2e stack, with two profiles |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | setup, the check gate, commit and PR conventions |

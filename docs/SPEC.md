@@ -192,6 +192,7 @@ candidates to confirm — which is the cost the tool exists to remove.
 **Search must not silently use a stale index.** Options: a file watcher, or an on-demand freshness
 check before a search. A watcher is more correct; a check is simpler and cheaper. **Decide one and
 state it in the config**, because "results are stale until you remember to index" is a footgun.
+*Open — settled by spike #44, not by whoever writes the search first.*
 
 ### Decide — this spec's position
 
@@ -199,7 +200,7 @@ state it in the config**, because "results are stale until you remember to index
 window and flagged tree-sitter boundaries as an unmeasured open question. You are already building
 tree-sitter for `get_file_skeleton`, so the marginal cost is low. **Adopt it, and prove it with the
 benchmark**: if recall@5 and MRR do not move on the golden set, keep the simple window and record
-why. Do not ship it on intuition.
+why. Do not ship it on intuition. *Open — spike #43 measures it; #19 implements the answer.*
 
 **Chunk enrichment (per-chunk LLM description): reject for now.** It costs an extra model call per
 chunk at index time — on a shared GPU that is exactly the load we are trying to reduce — and its
@@ -208,7 +209,7 @@ benefit is unmeasured. Revisit only if the benchmark shows poorly-named code fai
 **Non-code content (pdf/docx/xlsx/images): decide explicitly.** The old build excluded it by
 omission, which the gap analysis correctly called out as not-a-decision. For a *code* tool, text
 files only is defensible — but say so in the config and docs, so it is a choice rather than an
-accident.
+accident. *Open — spike #47 records the decision.*
 
 **Quirk recall: keep lexical; do not copy OpenCodeRAG's vector approach.** OpenCodeRAG indexed
 quirks as vector chunks and injected by similarity. The old build's reasoning stands: that would
@@ -241,7 +242,7 @@ extension. OpenCodeRAG's eval tuner/gate CLI: a golden set is workspace-specific
 
 `includeTests: false` was set for indexing cost. But `find_usages` exists to answer "everywhere this
 appears", and tests are half the answer — so the two defaults should **not** be shared. Index tests;
-keep them out of *ranking* if that helps.
+keep them out of *ranking* if that helps. *Open — settled by spike #47.*
 
 ## 6. Scheduling — a new requirement, and the reason for this section
 
@@ -758,7 +759,7 @@ decision, it is a default. This rewrite must choose deliberately.
 **Graph is a separate question from vectors.** A codebase is a graph of declarations, references and
 imports, and no vector store models that. If `find_usages` or a future directory-summary feature is
 better served by edges, evaluate a graph representation *in addition to* the vector store rather
-than forcing one store to do both.
+than forcing one store to do both. *Open — spike #46 measures it on the fixture corpus.*
 
 **Do not adopt a server-backed store without a measured reason.** The install most likely to need
 this tool has one machine and no daemon budget.
