@@ -198,6 +198,14 @@ Arguments after the service name replace its `command`, so a spike brings its ow
 container's `/workspace` is a fresh tmpfs and the host checkout is never mounted writable — a spike
 that corrupts its workspace has corrupted nothing.
 
+**A spike that measures real files mounts them read-only** (`-v <corpus>:/corpora:ro`) and reads
+them from there, because `/workspace` starts empty. On a host running Docker Desktop only paths in
+its File Sharing list can be mounted: anything else fails with `mounts denied`, and because the
+mounts are validated in order, one refused path hides whether the rest were fine. Podman has no such
+list, so **when a mount fails this way, run the same command with podman** rather than editing a
+global Docker setting — a spike that depends on one machine's File Sharing list is not reproducible
+from the repository (`AGENTS.md`, "no machine in the defaults").
+
 Two things the image does not give you yet (#32): **no dependencies installed** and **no `test:e2e`
 script**. A spike that needs either runs `npm ci` itself or copies `node_modules` in as a volume. Do
 not add a dependency to `package.json` to make a throwaway script run.
