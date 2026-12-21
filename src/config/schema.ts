@@ -95,6 +95,15 @@ export const KEYS: readonly KeySpec[] = [
       "Estimated tokens per embed request; 4,096 is the previous measured default (§4)",
   },
   {
+    path: "embed.maxTextsPerRequest",
+    type: "integer",
+    fallback: 32,
+    minimum: 1,
+    env: "PI_RAG_EMBED_MAX_TEXTS_PER_REQUEST",
+    summary:
+      "Texts per embed request; a policy, and the token budget usually binds first",
+  },
+  {
     path: "embed.timeoutMs",
     type: "integer",
     fallback: 30000,

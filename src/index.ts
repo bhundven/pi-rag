@@ -26,6 +26,23 @@ export {
 } from "./config/index.js";
 
 export {
+  CHARS_PER_TOKEN,
+  EmbeddingsError,
+  createEmbeddingsClient,
+  embeddingsClientFrom,
+  estimateTokens,
+  planBatches,
+  type EmbedPurpose,
+  type EmbeddingsClient,
+  type EmbeddingsClientOptions,
+  type EmbeddingsErrorCode,
+  type EmbeddingsResult,
+  type HttpRequestInit,
+  type HttpResponseLike,
+  type RequestFn,
+} from "./embed/index.js";
+
+export {
   chunk,
   chunkOptionsFrom,
   contentKind,
