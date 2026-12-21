@@ -104,6 +104,18 @@ mention: measured **+0.067 recall@5, +0.083 MRR** on the golden set, which is wh
 ~2,850-token chunks that sat at the edge of an 8k embedder. Whichever you choose, **size from real
 chunks and measure** — do not assume a line count is generous.
 
+**Measured** (spike #43) on **6,442 chunks from three repositories** — `pi-rag`, `pi` and `linux`, up
+to 200 files per class sampled through `git ls-files`, so `.gitignore` chose the corpus — tokenized
+with the embedding model's own tokenizer: at **2,000 characters** a chunk is **p50 500–622, p95
+546–850, max 1,715 tokens**. At p95 that is under **10% of an 8,192-token context**, so the context
+is not what sizes a chunk. It is, however, the largest window tested that keeps *every* chunk inside
+a **2,048-token** context: 3,000 characters reaches 2,545 on C source and 4,000 reaches 3,171. Keep
+**2,000/200** — the ranking comparison that could justify moving it needs `bench:retrieval` (#35).
+
+**Do not estimate tokens as `chars / 4`.** The measured ratio is **3.25 chars/token for C and 4.18
+for TypeScript**, so a character-based estimate is 23% low at worst — which is how a 4,096-token
+request budget becomes a 42k-token request. Budget a batch from the chunks' own token counts.
+
 **Batch by tokens, not texts.** A server's context is measured in tokens, so a text count cannot
 keep a request legal: **32 chunks of one large file reached 42k tokens and aborted a whole index
 pass** against an 8,192-token context. Split requests on *either* limit; the previous default was
