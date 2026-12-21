@@ -943,7 +943,7 @@ are both off, so the only way to merge is a squash, and a squash always lands on
 
 ### Security and quality
 
-Expected settings — read back with the command above. What is still outstanding is #36:
+Expected settings — read back with the command above. The two `disabled` rows are #36:
 
 | setting | state |
 |---|---|
@@ -1300,8 +1300,7 @@ definition of done and the current state. The numbers below are issue numbers.
   `recall@5 0.88 -> 0.92 (+0.04)`, with **lost cases named** — a change that gains four and loses a
   different four is not an improvement, and an average hides exactly that.
 - The gate exits non-zero when recall drops below the threshold the set declares.
-- `npm run test:pi` passes against the real CLI (#33: the script does not exist yet, so `npm run
-  check` does not run it — add the script in the same commit as the tests).
+- `npm run test:pi` passes against the real CLI and runs inside `npm run check` (#33).
 - `npm run check` passes locally: typecheck, every linter in the table (§8), unit, pi harness,
   e2e (stub profile), codeql. **The same commands run in CI** — a local pass predicts a CI pass.
 - Every file type in the repository has a linter, and adding a new file type adds its linter in the

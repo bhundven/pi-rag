@@ -1,8 +1,7 @@
 # The pi harness
 
-**State:** these are the notes from the spike that proved the harness is possible (issue #42). The
-harness script itself is not built yet — it is issue #33, and `npm run test:pi` does not exist. What
-follows is what was measured, so #33 is implementation rather than exploration.
+These are the notes from the spike that proved the harness is possible (#42). They record what was
+measured, so the implementation (#33) is implementation rather than exploration.
 
 ## Why this layer exists
 
