@@ -116,10 +116,14 @@ a **2,048-token** context: 3,000 characters reaches 2,545 on C source and 4,000 
 for TypeScript**, so a character-based estimate is 23% low at worst — which is how a 4,096-token
 request budget becomes a 42k-token request. Budget a batch from the chunks' own token counts.
 
-**The boundary rule is the same character window.** Chunks are cut on characters, never on syntax:
-adopting tree-sitter boundaries needs the golden-set comparison in §5, and until that number exists
-the simple window is the rule rather than the fallback. A chunk carries its path, its offsets and its
-1-based line range, so a later boundary rule can replace the cut without changing what a result says.
+**The boundary rule is the same character window, and that is now a measurement.** Chunks are cut on
+characters, never on syntax: #43 item 3 ran the comparison §5 asked for, against the control that
+separates the cut from the overlap. Node boundaries moved **no query** at recall@3 on either corpus,
+`recall@5` by 0 and −1 query, and MRR by +0.011 and −0.019 — below what fifty queries can resolve —
+while four queries crossed the top-3 line in opposite directions. Cost was never the objection: parsing
+386 files took under 1.5 s against a 315 s embed. The numbers are in [`bench/README.md`](../bench/README.md).
+A chunk carries its path, its offsets and its 1-based line range, so a later boundary rule can replace
+the cut without changing what a result says.
 
 **Batch by tokens, not texts.** A server's context is measured in tokens, so a text count cannot
 keep a request legal: **32 chunks of one large file reached 42k tokens and aborted a whole index
@@ -243,14 +247,16 @@ predate them." *Implemented with #23, which must not add a watcher.*
 
 ### Decide — this spec's position
 
-**Language-aware chunking: adopt, but measure it.** The old build used a deterministic line/char
-window and flagged tree-sitter boundaries as an unmeasured open question. You are already building
-tree-sitter for `get_file_skeleton`, so the marginal cost is low. **Adopt it, and prove it with the
-benchmark**: if recall@5 and MRR do not move on the golden set, keep the simple window and record
-why. Do not ship it on intuition. *Open — #43 item 3 is the comparison, and the syntax-variety golden
-set it needs is `bench/golden/tree-sitter.json` (#68). #19 ships the simple window meanwhile; if the
-comparison shows a gain, the tree-sitter chunker is a new issue, not a rewrite of the one that
-exists.*
+**Language-aware chunking: measure it, and adopt it only if it moves the ranking.** The old build used
+a deterministic line/char window and flagged tree-sitter boundaries as an unmeasured open question.
+You are already building tree-sitter for `get_file_skeleton`, so the marginal cost is low — which is a
+reason to measure it, not a reason to ship it. **Prove it with the benchmark**: if recall@5 and MRR do
+not move on the golden set, keep the simple window and record why. Do not ship it on intuition. *Measured (#43), and not adopted for now. Against a no-overlap
+control, on two corpora — tree-sitter (499 files) and this repository — node boundaries move no query
+at recall@3, `recall@5` by 0 and −1 query, and MRR by +0.011 and −0.019, with four queries crossing
+the top-3 line in opposite directions. The overlap was the variable that moved recall@5 (−0.040 on its
+own), not the boundaries. So `chunk/index.ts` keeps the character window: a decision, not a fallback,
+and one that a later corpus or grammar can reopen with the same comparison.*
 
 **Chunk enrichment (per-chunk LLM description): reject for now.** It costs an extra model call per
 chunk at index time — on a shared GPU that is exactly the load we are trying to reduce — and its
