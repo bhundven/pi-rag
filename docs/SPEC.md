@@ -112,6 +112,29 @@ pass** against an 8,192-token context. Split requests on *either* limit; the pre
 **Skeletons: tree-sitter, only for languages that occur.** Do not preload a grammar for every
 language; load on first use, and only for languages actually in the workspace.
 
+**Grammars resolve from the package — the user never configures a path.** A prior iteration exposed
+`ast.grammarDir` and required the user to paste an absolute path into their config, e.g.
+`/home/<user>/Models/pi-rag/node_modules/@vscode/tree-sitter-wasm/wasm`. That is a defect: the path
+changes per install, per version, and per machine, and getting it wrong is silent — every outline
+falls back to a regex, so a TypeScript file reports "no declarations" and looks like a parser bug.
+
+`@vscode/tree-sitter-wasm` is a **dependency of this package**, so its location is derivable at
+runtime. Resolve it, in this order, and cache the result:
+
+1. `import.meta.resolve("@vscode/tree-sitter-wasm/package.json")`, then `../wasm` from it — honours
+   an `exports` map and needs no guessing. Verified: returns the directory with 17 grammars.
+2. `createRequire(import.meta.url).resolve(...)` and walk up to the package root — for a package
+   that blocks `/package.json` in `exports`.
+3. A `node_modules` walk from the module's own directory as a last resort.
+
+All three are **cwd-independent**, which matters because pi may run the extension from any
+workspace. A config key may remain as an **override for unusual layouts**, but its default is the
+resolved path and an empty value means "resolve it" — never "disabled".
+
+**Degrade loudly, not silently.** If no grammar directory is found, say so once, name the affected
+languages, and state that outlines are regex-based — rather than returning "no declarations", which
+is indistinguishable from a file that has none.
+
 **Configuration: no machine in the defaults.** See §2.
 
 **Quirks: a lexical store, no embeddings.** Deliberately not vector-retrieved: it would make the

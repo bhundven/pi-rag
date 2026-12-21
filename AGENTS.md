@@ -65,3 +65,9 @@ are unavailable — fall back to `read` and `grep` rather than assuming a missin
   other harnesses.
 - **No machine in the defaults.** No paths, hostnames, hardware, model names or ports in code or
   docs.
+- **Never ask the user for a path we can derive.** Anything we depend on resolves at runtime
+  (`import.meta.resolve`, walking `node_modules`) — an absolute path in config breaks on the next
+  install and fails silently.
+- **A silent fallback is a bug.** If a feature degrades (no grammars, no endpoint, no index), say so
+  once and name what is degraded. Returning the fallback's output as if it were the real thing
+  costs hours of debugging.
