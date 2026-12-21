@@ -71,6 +71,9 @@ docker compose -f test/e2e/compose.e2e.yaml --profile stub up -d \
   --wait --wait-timeout 90 stub-embed stub-rerank stub-chat
 ```
 
+On podman, `--wait` does **not** fail on an unhealthy service — see `test/e2e/README.md` before
+trusting a green stack there.
+
 A script named in an open issue is not in `package.json` yet — check before running it, rather than
 assuming a documented command works.
 

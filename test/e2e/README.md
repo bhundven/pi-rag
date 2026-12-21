@@ -13,19 +13,32 @@ test-fixtures/      a tiny workspace copied into /workspace for each run
 
 ## Status
 
-The **stub services work today** on both runtimes, verified healthy:
+The **stub services work on both runtimes**, verified healthy on a clean start:
 
 ```bash
 docker compose -f compose.e2e.yaml --profile stub up -d --wait \
   stub-embed stub-rerank stub-chat
-podman compose --profile stub -f compose.e2e.yaml up -d --wait \
+
+PODMAN_COMPOSE_PROVIDER=/usr/bin/podman-compose \
+  podman compose -f compose.e2e.yaml --profile stub up -d --wait \
   stub-embed stub-rerank stub-chat
 ```
 
-The **client image builds too**, and the `host` profile reaches the real llama-servers through it.
-What is still missing is the suite (#32): the image installs no dependencies and `npm run test:e2e`
-does not exist, so the client cannot run its default command yet. Everything else above is verified —
-use it for spikes.
+The **client image builds too**, and the `host` profile reaches the real llama-servers through it on
+both runtimes. What is still missing is the suite (#32): the image installs no dependencies and
+`npm run test:e2e` does not exist, so the client cannot run its default command yet. Everything else
+above is verified — use it for spikes.
+
+**The two runtimes do not agree on what `--wait` means, and the difference is silent.** Measured on a
+clean start against a service whose healthcheck can never pass:
+
+| runtime | exit code | output |
+|---|---|---|
+| `docker compose` (v2) | **1** | `application not healthy after 12s` |
+| `podman-compose` 1.6.0 | **0** | `-1` per service, no error |
+
+So on Docker `--wait` is the assertion; on podman it is only a delay. Details and the portable
+assertion are in [podman](#podman) below.
 
 ## Stub profile — the default, and what CI runs
 
@@ -100,8 +113,8 @@ Verified working. Two things are needed — the package alone is not enough.
 ```bash
 sudo dnf install podman-compose          # Fedora: podman-compose-1.6.0-2.fc45
 export PODMAN_COMPOSE_PROVIDER=/usr/bin/podman-compose
-podman compose --profile stub -f compose.e2e.yaml up \
-  --abort-on-container-exit --exit-code-from pi-e2e
+podman compose --profile stub -f compose.e2e.yaml up -d --wait \
+  stub-embed stub-rerank stub-chat
 ```
 
 Set the provider once in `~/.config/containers/containers.conf` instead of every run:
@@ -112,8 +125,26 @@ compose_providers = ["/usr/bin/podman-compose"]
 ```
 
 **Why the provider must be set:** `podman compose` is a thin wrapper, and per its own help text
-*"if installed, docker-compose takes precedence"*. It hands off to Docker's plugin, which then fails
-on the inactive podman socket.
+*"if installed, docker-compose takes precedence"*. On this machine `docker-compose` is present as a
+Docker CLI plugin (`~/.docker/cli-plugins/docker-compose`), so **`podman compose` without the
+variable does exactly that** and fails on the inactive podman socket:
+
+```text
+failed to connect to the docker API at unix:///run/user/1000/podman/podman.sock
+```
+
+**`--wait` does not fail on podman-compose.** Docker exits non-zero when a service never becomes
+healthy; `podman-compose` 1.6.0 waits, prints `-1` per service and **exits 0**. A stack that is up but
+sick therefore looks like a pass. Assert with something that returns a status instead:
+
+```bash
+podman healthcheck run pi-rag-e2e_stub-embed_1   # non-zero (125) when unhealthy
+podman ps --filter name=pi-rag-e2e_stub --format '{{.Names}} {{.Status}}'
+```
+
+Container names differ by runtime (`pi-rag-e2e_stub-embed_1` under podman-compose,
+`pi-rag-e2e-stub-embed-1` under Docker), which is the practical reason `preflight.sh` — not a name
+grep — is the portable assertion, and why the client container runs it first.
 
 **Why the compose file changed:** services used `profiles: ["", "stub"]`. Docker tolerated the empty
 string; `podman-compose` reported them as "missing services". Each service now declares one profile,
