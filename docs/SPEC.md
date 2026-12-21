@@ -207,10 +207,39 @@ resolution. Also keep the existing behaviour of excluding obvious generated file
 Without them an agent on a large repo cannot say "only `src/`" or "only TypeScript" and must read
 candidates to confirm — which is the cost the tool exists to remove.
 
-**Search must not silently use a stale index.** Options: a file watcher, or an on-demand freshness
-check before a search. A watcher is more correct; a check is simpler and cheaper. **Decide one and
-state it in the config**, because "results are stale until you remember to index" is a footgun.
-*Open — settled by spike #44, not by whoever writes the search first.*
+**Search must not silently use a stale index: an on-demand check, before the search.** Measured
+(spike #44) in the container, median of five runs, one `stat` per indexed file:
+
+| workspace | files | stat sweep | `git status --porcelain` |
+|---|---|---|---|
+| this repository | 55 | 0.5 ms | 4.1 ms |
+| `pi` | 9,884 | 24.6 ms | 734 ms |
+| `litellm` | 18,105 | 46.3 ms | 780 ms |
+| `linux` | 96,108 | 264 ms | 4,000 ms |
+
+A sweep costs **2.5–2.7 µs per file**: 264 ms on a 96k-file tree against §6's 1,348 ms interactive
+budget, and under a millisecond on a normal repository. `git status --porcelain` is **15–30× more
+expensive**, which settles the neighbouring question — **the check takes no git dependency**. It stats
+the file list the index already stores.
+
+**A watcher cannot replace the check**, because pi starts a new process per session: every change made
+while no session was running is invisible to a watcher, so the first search of a session has to check
+regardless. It would be an optimisation over a mechanism that must exist anyway, and it fails quietly
+— inotify watches are consumed **per directory** (6,370 directories for the 96k-file tree against a
+stock 8,192 limit; the error is `ENOSPC`, which reads as a disk problem), a network mount propagates
+no remote change at all, and the container's `/workspace` is tmpfs.
+
+Added files are caught by statting the **directories** stored with the index as well: creating or
+deleting a name bumps its parent's mtime. Two things the check can miss are named rather than assumed
+away — a write landing between the stat and the search, and a filesystem coarser than the watermark.
+The pass stores the watermark with a skew margin and re-hashes anything at or after it, so both cost a
+little more instead of returning a plausibly stale answer.
+
+The setting is `index.freshness`, default `check`. `off` exists because 264 ms per search on a very
+large repository is a real cost, and when it is off the search says so once: "index freshness checking
+is off — results may omit recent changes." A stale index says what changed: "the index is stale: 3
+files changed and 1 was deleted since the last pass at 14:02 (12 minutes ago); these results may
+predate them." *Implemented with #23, which must not add a watcher.*
 
 ### Decide — this spec's position
 
