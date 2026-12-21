@@ -882,6 +882,37 @@ graph, so it only passes once `package.json` exists.
 
 **Dependabot** — `.github/dependabot.yml`, npm and GitHub Actions, grouped monthly.
 
+### Release pull requests and required checks
+
+**A release PR arrives with no checks, so it cannot satisfy a required status check.** GitHub does
+not run workflows for pull requests opened with `GITHUB_TOKEN`, to prevent recursion:
+
+> When you use the repository's `GITHUB_TOKEN` to perform tasks, events triggered by the
+> `GITHUB_TOKEN` will not create a new workflow run.
+
+release-please uses that token by default, so its PR sits permanently `BLOCKED`. Three ways out, in
+order of how much they cost:
+
+1. **A token that is not `GITHUB_TOKEN`** — create a fine-grained PAT with `contents: write` and
+   `pull-requests: write` on this repository, save it as the secret `RELEASE_PLEASE_TOKEN`, and the
+   workflow passes it as `token:`. PRs it opens then trigger workflows normally and the check
+   appears on its own. The workflow already reads the secret and falls back to `GITHUB_TOKEN`, so
+   nothing else changes once it exists. **This is the correct fix.**
+2. **Dispatch the check onto the release branch** — no secret needed, and it works because the
+   dispatch run checks out that branch and reports its status against the same commit the PR points
+   at:
+
+   ```bash
+   gh workflow run check.yml --ref release-please--branches--main
+   ```
+
+   Manual, once per release. Use it when a PAT is not available.
+3. **Merge with an admin bypass** — `enforce_admins` is `false`. Correct, but it defeats the gate for
+   the one PR nobody reviews.
+
+Do not solve this by removing `check` from the required list, and do not add a bypass rule for the
+bot: the version bump is the change most worth gating, since it publishes.
+
 ### Merge settings
 
 Squash-only, and delete the head branch on merge. Verified:
