@@ -191,7 +191,18 @@ function coerceText(
 ): ConfigValue {
   if (typeof raw !== "string") {
     if (spec.type === "integer" && typeof raw === "number") return raw;
+    if (spec.type === "boolean") {
+      if (typeof raw === "boolean") return raw;
+      throw typeError(spec, raw, layer, "true or false");
+    }
     throw typeError(spec, raw, layer, "a string");
+  }
+  if (spec.type === "boolean") {
+    // Strict on purpose: `false`, `0` and an empty string are all falsy, and a
+    // setting that turns itself off on a typo is worse than one that refuses.
+    if (raw === "true") return true;
+    if (raw === "false") return false;
+    throw typeError(spec, raw, layer, "true or false");
   }
   if (spec.type !== "integer") return raw;
   if (!INT_TEXT.test(raw.trim())) {
@@ -211,6 +222,12 @@ function checkJsonType(
     const hint =
       typeof raw === "string" ? " (JSON has numbers, so drop the quotes)" : "";
     throw jsonTypeError(spec, raw, filePath, "a number", hint);
+  }
+  if (spec.type === "boolean") {
+    if (typeof raw === "boolean") return raw;
+    const hint =
+      typeof raw === "string" ? " (JSON has booleans, so drop the quotes)" : "";
+    throw jsonTypeError(spec, raw, filePath, "true or false", hint);
   }
   if (typeof raw === "string") return raw;
   throw jsonTypeError(spec, raw, filePath, "a string", "");
@@ -250,9 +267,27 @@ function validate(
     }
     return value;
   }
+  if (spec.type === "boolean") {
+    if (typeof value !== "boolean")
+      throw typeError(spec, value, layer, "true or false");
+    return value;
+  }
   if (typeof value !== "string")
     throw typeError(spec, value, layer, "a string");
   const text = value;
+  if (spec.oneOf !== undefined && !spec.oneOf.includes(text)) {
+    const allowed = spec.oneOf
+      .map((entry) => JSON.stringify(entry))
+      .join(" or ");
+    throw new ConfigError(
+      `\`${spec.path}\` (from ${layerName(layer)}) must be ${allowed}, got ${JSON.stringify(text)}`,
+      {
+        key: spec.path,
+        layer,
+        hint: `this build implements ${allowed}; another value arrives with the code that reads it`,
+      },
+    );
+  }
   if (spec.type === "url" && text !== "" && !isHttpUrl(text)) {
     throw new ConfigError(
       `\`${spec.path}\` (from ${layerName(layer)}) must be an http(s) URL, got ${JSON.stringify(text)}`,
@@ -289,7 +324,9 @@ function typeError(
       hint:
         spec.type === "integer"
           ? "use a whole number, with no units or separators"
-          : undefined,
+          : spec.type === "boolean"
+            ? "use true or false, not a quoted or numeric stand-in"
+            : undefined,
     },
   );
 }

@@ -3,18 +3,32 @@
  *
  * Two rules live here, and they have the same audience: the retrieval bench and
  * the indexer must agree on what a file is, or a number measured by one says
- * nothing about the other.
+ * nothing about the other. `docs/SPEC.md` §5 states the decision; this module is
+ * where it is applied, and `test/corpus-scope.test.ts` pins it.
  *
- * **File types.** `TEXT_FILE` is the deliberate, current scope — not a fallback.
- * A type is listed when the indexer is expected to read and chunk it. Notable
- * exclusions, named because a silent one is a bug:
+ * **File types.** `TEXT_FILE` is the deliberate scope — not a fallback. A type
+ * is listed when the indexer is expected to read and chunk it. Named exclusions,
+ * because a silent one is a bug:
  *
- * - `.rs` — tree-sitter's own implementation is 105 such files in `crates/`;
- *   adding one language is a scope decision, not a formatting detail.
- * - extensionless files — `.gitignore`, `.prettierrc`, `Makefile`. A question
+ * - **non-code content** — pdf, docx, xlsx and images. No extractor, so nothing
+ *   to embed; `index.scope` says so in the configuration and `scopeNotice` says
+ *   so for the file, because "indexed nothing and said nothing" is the silent
+ *   fallback §4 forbids.
+ * - **lockfiles** — generated, and measured: `package-lock.json` alone was 109
+ *   of 291 chunks (37%) of this corpus for **no metric and no rank**, so it is
+ *   index cost with no answer behind it.
+ * - **extensionless files** — `.gitignore`, `.prettierrc`, `Makefile`. A question
  *   about `.gitignore` cannot be answered while it is out of scope, so a golden
  *   query may not expect one.
- * - `.lock` and binary assets — no prose to embed.
+ * - `.rs` **is** in scope. tree-sitter's own implementation is 105 Rust files,
+ *   and a syntax-variety corpus with its implementation out of scope measures
+ *   fixture grammars instead of the project (#68). Adding a language is a scope
+ *   decision, and this one was made with the corpus that needed it.
+ *
+ * **Tests** are indexed but may be kept out of *ranking* — two different
+ * questions, two settings. `isTestFile` is the rule both the index setting
+ * (`index.includeTests`) and the ranking setting (`search.rankTests`) read, so
+ * "test" cannot mean one thing to the indexer and another to the search.
  *
  * ## Why the answer key is excluded by rule, not by path
  *
@@ -27,9 +41,20 @@
  * So the exclusions below are relative paths inside the corpus, and they hold no
  * matter what the environment points at.
  */
+import type { ResolvedConfig } from "../config/index.js";
 
 export const TEXT_FILE =
-  /\.(ts|tsx|mts|cts|js|mjs|cjs|md|json|ya?ml|sh|py|c|h)$/u;
+  /\.(ts|tsx|mts|cts|js|mjs|cjs|rs|md|json|ya?ml|sh|py|c|h)$/u;
+
+/** Generated from a dependency resolver; no prose, and no answer of its own. */
+const LOCKFILE_NAME =
+  /(?:^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|bun\.lockb?|go\.sum|[^/]+\.lock)$/u;
+
+/** A directory that holds tests, as every ecosystem names one. */
+const TEST_DIR = /(?:^|\/)(?:test|tests|__tests__)(?:\/|$)/u;
+
+/** A test by its file name: `test_foo.py`, `chunk.test.ts`, `embed.spec.js`. */
+const TEST_NAME = /(?:^|\/)(?:test_[^/]+|[^/]+\.(?:test|spec)\.[^/]+)$/u;
 
 /** Relative to the corpus root. Never corpus: a recorded answer is not an input. */
 export const NEVER_CORPUS = ["bench/baseline.json"] as const;
@@ -46,12 +71,20 @@ export const NEVER_CORPUS = ["bench/baseline.json"] as const;
 export const NEVER_CORPUS_DIRS = ["bench/", "bench/golden/"] as const;
 
 /**
- * True when a corpus-relative path must not be indexed.
+ * What the settings say the corpus is.
  *
- * `extra` carries paths that only matter for this run: the golden and baseline
- * files the environment named, and the bench script itself, which spells out
- * every query in its own source.
+ * `scope` has one legal value today. A second one (`text+documents`, say) may
+ * only arrive together with the extractor that implements it — a value that is
+ * validated and reported but never applied is the `rerank.*` trap §5 records.
  */
+export interface CorpusOptions {
+  /** `index.scope`; the sentence a skip reports quotes this value. */
+  readonly scope: string;
+  /** `index.includeTests`: index test files. */
+  readonly includeTests: boolean;
+}
+
+/** True when a corpus-relative path must not be indexed. */
 export function isCorpusExcluded(
   path: string,
   extra: readonly string[] = [],
@@ -61,7 +94,82 @@ export function isCorpusExcluded(
   return extra.includes(path);
 }
 
+/** True when the path has an extension the indexer reads. */
+export function hasTextExtension(path: string): boolean {
+  return TEXT_FILE.test(path);
+}
+
+/** True when the path names a lockfile rather than something to read. */
+export function isLockfile(path: string): boolean {
+  return LOCKFILE_NAME.test(path);
+}
+
 /** True when the file type is in the indexed scope. */
 export function isTextFile(path: string): boolean {
-  return TEXT_FILE.test(path);
+  return hasTextExtension(path) && !isLockfile(path);
+}
+
+/** True when the path is a test: a test directory, or a `*.test.*` style name. */
+export function isTestFile(path: string): boolean {
+  return TEST_DIR.test(path) || TEST_NAME.test(path);
+}
+
+/** The corpus settings, read from the resolved configuration. */
+export function corpusOptionsFrom(config: ResolvedConfig): CorpusOptions {
+  return {
+    scope: textValue(config, "index.scope"),
+    includeTests: booleanValue(config, "index.includeTests"),
+  };
+}
+
+/**
+ * True when a file is indexed under these settings. Two separate reasons a file
+ * is not: its type, and — for the indexing setting only — being a test.
+ */
+export function isIndexable(path: string, options: CorpusOptions): boolean {
+  if (!isTextFile(path)) return false;
+  return options.includeTests || !isTestFile(path);
+}
+
+/**
+ * The sentence a user reads when a file is out of scope, or `undefined` when it
+ * is in scope. A skip that says nothing is the silent fallback §4 forbids, and
+ * "indexed nothing" for a `.pdf` is exactly what the previous build did.
+ *
+ * The instrument (`bench/`) is not reported here: it is not a file the tool
+ * declined to read, it is a file that is not corpus at all.
+ */
+export function scopeNotice(
+  path: string,
+  options: CorpusOptions,
+): string | undefined {
+  if (isIndexable(path, options)) return undefined;
+  if (isCorpusExcluded(path)) return undefined;
+  if (isLockfile(path)) {
+    return `${path}: skipped — a lockfile is generated and has no prose to embed (index.scope is ${options.scope})`;
+  }
+  if (hasTextExtension(path) && isTestFile(path)) {
+    return `${path}: skipped — index.includeTests is false, so test files are not indexed (search.rankTests only affects ranking, and an unindexed file cannot be ranked)`;
+  }
+  return `${path}: skipped — index.scope is ${options.scope}: text files only, so pdf, docx, xlsx, images and other non-code files are not read`;
+}
+
+function textValue(config: ResolvedConfig, path: string): string {
+  const value = config.values[path];
+  if (typeof value !== "string") {
+    throw new TypeError(
+      `config value ${path} is not a string: ${JSON.stringify(value)}`,
+    );
+  }
+  return value;
+}
+
+function booleanValue(config: ResolvedConfig, path: string): boolean {
+  const value = config.values[path];
+  if (typeof value !== "boolean") {
+    throw new TypeError(
+      `config value ${path} is not a boolean: ${JSON.stringify(value)}`,
+    );
+  }
+  return value;
 }

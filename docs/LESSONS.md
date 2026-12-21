@@ -42,6 +42,7 @@ go green on their own.
 | "a release PR gets no checks" | it gets them, with conclusion `action_required` — held for approval | `gh api .../commits/<sha>/check-runs` |
 | "`gh pr checks` shows the PR's status" | after a bot push it can show the *previous* commit's suites | query the head commit's check-runs |
 | a merge conflict in a release PR means the changes disagree | it meant release-please had failed and never rebuilt the branch | read the last run's log before resolving by hand |
+| "lockfiles are excluded from the corpus" (`bench/README.md`, the module's own comment) | nothing excluded them: `isTextFile("package-lock.json")` was true, so 109 of 291 chunks (37%) of the corpus were a generated lockfile | a test that asserts the skip, beside the rule — the sentence had no code behind it and no test noticed |
 
 These were not the document "going stale by itself". In every case **a change was made and the record
 of it was not updated in the same pass** — settings applied through `gh api`, a dependency installed, a

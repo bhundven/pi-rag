@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  corpusOptionsFrom,
+  hasTextExtension,
   isCorpusExcluded,
+  isIndexable,
+  isLockfile,
+  isTestFile,
   isTextFile,
   NEVER_CORPUS,
   NEVER_CORPUS_DIRS,
+  scopeNotice,
   TEXT_FILE,
 } from "../src/corpus/index.js";
+import { resolveConfig } from "../src/config/index.js";
 
 describe("what counts as an indexed file type", () => {
   it("accepts the languages and documents the indexer reads", () => {
@@ -22,10 +29,11 @@ describe("what counts as an indexed file type", () => {
     }
   });
 
-  it("rejects Rust, which tree-sitter's own implementation is written in", () => {
-    // Not an oversight: adding a language is a scope decision (#47). This fails
-    // the day it changes, which is the point — the golden set must follow.
-    expect(isTextFile("crates/cli/src/main.rs")).toBe(false);
+  it("accepts Rust, because tree-sitter's implementation is written in it", () => {
+    // Flipped by #47: a syntax-variety corpus with its implementation out of
+    // scope measures fixture grammars instead of the project (#68). Changing a
+    // language in scope is still a decision, so this test still fails if one moves.
+    expect(isTextFile("crates/cli/src/main.rs")).toBe(true);
   });
 
   it("rejects extensionless files, so no golden query may expect one", () => {
@@ -38,6 +46,18 @@ describe("what counts as an indexed file type", () => {
   it("rejects binaries and lockfiles", () => {
     expect(isTextFile("logo.png")).toBe(false);
     expect(isTextFile("Cargo.lock")).toBe(false);
+    // Generated, 109 of 291 chunks (37%) of this corpus for no metric and no rank.
+    expect(isTextFile("package-lock.json")).toBe(false);
+    expect(isTextFile("pnpm-lock.yaml")).toBe(false);
+    expect(isLockfile("yarn.lock")).toBe(true);
+    expect(isLockfile("src/index.ts")).toBe(false);
+  });
+
+  it("keeps the extension test separate from the scope test", () => {
+    // A lockfile does have a text extension; it is out of scope for a different
+    // reason, and the skip notice says which.
+    expect(hasTextExtension("package-lock.json")).toBe(true);
+    expect(hasTextExtension("logo.png")).toBe(false);
   });
 
   it("is anchored at the end, so an extension in a directory name does not match", () => {
@@ -95,5 +115,90 @@ describe("the answer key is excluded by rule", () => {
   it("names the golden directory as a prefix rather than a list of files", () => {
     expect(NEVER_CORPUS_DIRS).toContain("bench/golden/");
     expect(NEVER_CORPUS_DIRS).toContain("bench/");
+  });
+});
+
+describe("what counts as a test file", () => {
+  it("finds the directories each ecosystem uses", () => {
+    for (const path of [
+      "test/chunk.test.ts",
+      "tests/test_parser.py",
+      "src/__tests__/App.tsx",
+      "test/e2e/README.md",
+    ]) {
+      expect(isTestFile(path), path).toBe(true);
+    }
+  });
+
+  it("finds a test by its file name, wherever it lives", () => {
+    expect(isTestFile("src/config.test.ts")).toBe(true);
+    expect(isTestFile("web/button.spec.js")).toBe(true);
+    expect(isTestFile("pkg/test_client.py")).toBe(true);
+  });
+
+  it("does not treat a longer name as a test directory", () => {
+    // `testing/` is not `test/`, and `latest.ts` is not a test file.
+    expect(isTestFile("testing/example.ts")).toBe(false);
+    expect(isTestFile("src/latest.ts")).toBe(false);
+    expect(isTestFile("docs/SPEC.md")).toBe(false);
+    expect(isTestFile("src/testing.ts")).toBe(false);
+  });
+});
+
+describe("the scope settings and the skip they must report", () => {
+  const defaults = corpusOptionsFrom(resolveConfig());
+
+  it("reads both indexing settings from configuration", () => {
+    expect(defaults.scope).toBe("text");
+    expect(defaults.includeTests).toBe(true);
+  });
+
+  it("indexes tests by default, and can stop doing it", () => {
+    expect(isIndexable("test/chunk.test.ts", defaults)).toBe(true);
+    expect(
+      isIndexable("test/chunk.test.ts", { ...defaults, includeTests: false }),
+    ).toBe(false);
+    // A source file is unaffected by the indexing setting.
+    expect(
+      isIndexable("src/chunk/index.ts", { ...defaults, includeTests: false }),
+    ).toBe(true);
+  });
+
+  it("says nothing about a file it indexes", () => {
+    expect(scopeNotice("src/chunk/index.ts", defaults)).toBeUndefined();
+    expect(scopeNotice("test/chunk.test.ts", defaults)).toBeUndefined();
+  });
+
+  it("names the file and the decision when a pdf is skipped", () => {
+    // "Indexed nothing and said nothing" is the silent fallback §4 forbids.
+    const notice = scopeNotice("docs/paper.pdf", defaults);
+    expect(notice).toContain("docs/paper.pdf");
+    expect(notice).toContain("skipped");
+    expect(notice).toContain("index.scope is text");
+    expect(notice).toContain("pdf");
+  });
+
+  it("gives a lockfile its own reason, because it has a text extension", () => {
+    const notice = scopeNotice("package-lock.json", defaults);
+    expect(notice).toContain("lockfile");
+    expect(isIndexable("package-lock.json", defaults)).toBe(false);
+  });
+
+  it("explains a dropped test only when the setting dropped it", () => {
+    expect(defaults.includeTests).toBe(true);
+    const notice = scopeNotice("test/chunk.test.ts", {
+      ...defaults,
+      includeTests: false,
+    });
+    expect(notice).toContain("index.includeTests is false");
+  });
+
+  it("leaves the instrument out of the skip report", () => {
+    // bench/ is not a file the tool declined to read; it is not corpus at all.
+    // A text file there is indexed by type, so the rule only shows on one that is
+    // out of scope for its own reason.
+    expect(scopeNotice("bench/README.md", defaults)).toBeUndefined();
+    expect(scopeNotice("bench/diagram.png", defaults)).toBeUndefined();
+    expect(isCorpusExcluded("bench/diagram.png")).toBe(true);
   });
 });

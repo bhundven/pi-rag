@@ -255,10 +255,22 @@ rewrite of the one that exists.*
 chunk at index time — on a shared GPU that is exactly the load we are trying to reduce — and its
 benefit is unmeasured. Revisit only if the benchmark shows poorly-named code failing to be found.
 
-**Non-code content (pdf/docx/xlsx/images): decide explicitly.** The old build excluded it by
-omission, which the gap analysis correctly called out as not-a-decision. For a *code* tool, text
-files only is defensible — but say so in the config and docs, so it is a choice rather than an
-accident. *Open — spike #47 records the decision.*
+**Corpus scope: text files only, named in the configuration and reported per file.** The old build
+excluded non-code content by omission, which the gap analysis correctly called out as
+not-a-decision. `index.scope` defaults to `text`: the indexer reads the text file types
+`src/corpus/index.ts` lists and nothing else. pdf, docx, xlsx and images have no extractor, so there
+is nothing to embed. Lockfiles do have a text extension and are excluded for a measured reason
+instead — `package-lock.json` alone was **109 of 291 chunks (37%)** of this corpus for **no metric
+and no rank**, which is index cost with no answer behind it. `.rs` is **in** scope: tree-sitter's
+own implementation is Rust, and a syntax-variety corpus that excludes its implementation measures
+fixture grammars rather than the project (#68).
+
+A skip is never silent. `scopeNotice()` is the sentence a user reads — `docs/paper.pdf: skipped —
+index.scope is text: text files only, so pdf, docx, xlsx, images and other non-code files are not
+read` — and `bench:retrieval` prints a count per reason, because a run that quietly indexes less
+than it claims is measuring a corpus nobody described. A second value for `index.scope` may only
+arrive with the extractor that reads it: a setting that is validated and reported but never applied
+is exactly the `rerank.*` trap above.
 
 **Quirk recall: keep lexical; do not copy OpenCodeRAG's vector approach.** OpenCodeRAG indexed
 quirks as vector chunks and injected by similarity. The old build's reasoning stands: that would
@@ -287,11 +299,29 @@ package removes. A shell guard or decision model: that needs pi's `tool.on` hook
 extension. OpenCodeRAG's eval tuner/gate CLI: a golden set is workspace-specific, so ship the
 *format* and a set for one repo, not a dependency that only works on the maintainer's corpus.
 
-### Two defaults to revisit separately
+### Tests: indexed, and ranked — two settings, not one
 
 `includeTests: false` was set for indexing cost. But `find_usages` exists to answer "everywhere this
-appears", and tests are half the answer — so the two defaults should **not** be shared. Index tests;
-keep them out of *ranking* if that helps. *Open — settled by spike #47.*
+appears", and tests are half the answer, so the two defaults should **not** be shared. They are two
+keys now, and spike #47 measured each one separately: same corpus, same vectors, only the result
+filter differing (`npm run bench:retrieval -- --compare-rank-tests`). `bench/README.md` carries the
+table and [`bench/baseline.json`](../bench/baseline.json) the reference numbers; the outcome is
+stable across runs:
+
+- keeping tests out of **ranking** loses **7 queries** from the top 3 — `config-unknown-key`,
+  `pi-harness-run`, `hardware-evidence`, and the four whose only answer is a test file — and gains
+  **4**, exactly the ones where a test chunk had outranked the source: `chunk-window` (0.25 → 1.00),
+  `build-order`, `embed-error-codes`, `chunk-overlap`. Net **−3 queries at recall@3**; recall@5 and
+  MRR move the same way by the same handful of cases. Tests are therefore not noise to be filtered
+  out: they are answers, and sometimes a competitor.
+- **indexing** them costs about a quarter of the corpus (test files are 13 of 55 here, and their
+  chunks are a quarter of the embeddings), which is why the two settings are separate: the cost is
+  paid once at index time, the ranking effect is paid on every query.
+
+| key | default | why |
+|---|---|---|
+| `index.includeTests` | `true` | the benefit is the answer `find_usages` gives, which is #27's measurement to make, so it is recorded here as an **open question** rather than a result; the cost is measured in `bench/README.md`. |
+| `search.rankTests` | `true` | 3 more queries found at recall@3 by the case counts above. A repository where tests drown out source can turn it off and keep the index whole, which is what "index tests, keep them out of ranking if that helps" asked for. Here it does not help. |
 
 ## 6. Scheduling — a new requirement, and the reason for this section
 

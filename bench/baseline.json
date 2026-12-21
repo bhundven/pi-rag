@@ -1,19 +1,22 @@
 {
-  "profile": "unspecified",
+  "profile": "host",
   "model": "Qwen3-Embedding-0.6B-Q8_0.gguf",
   "corpus": {
-    "files": 54,
-    "chunks": 291,
-    "digest": "ef9150182ebf5fb5"
+    "files": 55,
+    "chunks": 196,
+    "digest": "0cbbb832ecb3d64f"
   },
   "chunking": {
     "maxChars": 2000,
     "overlapChars": 200
   },
+  "ranking": {
+    "rankTests": true
+  },
   "metrics": {
-    "recall@3": 0.78,
-    "recall@5": 0.88,
-    "mrr": 0.6867
+    "recall@3": 0.74,
+    "recall@5": 0.86,
+    "mrr": 0.6746
   },
   "perQuery": {
     "config-unknown-key": {
@@ -27,7 +30,7 @@
       "recall5": true
     },
     "config-neutral-default": {
-      "rr": 0.5,
+      "rr": 1,
       "recall3": true,
       "recall5": true
     },
@@ -77,7 +80,7 @@
       "recall5": true
     },
     "build-order": {
-      "rr": 0.2,
+      "rr": 0.25,
       "recall3": false,
       "recall5": true
     },
@@ -92,12 +95,12 @@
       "recall5": false
     },
     "commits": {
-      "rr": 0.5,
+      "rr": 1,
       "recall3": true,
       "recall5": true
     },
     "released-version": {
-      "rr": 0.125,
+      "rr": 0.1,
       "recall3": false,
       "recall5": false
     },
@@ -127,8 +130,8 @@
       "recall5": true
     },
     "config-typo-suggestion": {
-      "rr": 0.5,
-      "recall3": true,
+      "rr": 0.25,
+      "recall3": false,
       "recall5": true
     },
     "chunk-content-kind": {
@@ -152,7 +155,7 @@
       "recall5": true
     },
     "config-url-invalid": {
-      "rr": 0.0435,
+      "rr": 0.05,
       "recall3": false,
       "recall5": false
     },
@@ -207,7 +210,7 @@
       "recall5": true
     },
     "release-assets": {
-      "rr": 1,
+      "rr": 0.5,
       "recall3": true,
       "recall5": true
     },
@@ -232,7 +235,7 @@
       "recall5": true
     },
     "hadolint-config": {
-      "rr": 0.2,
+      "rr": 0.25,
       "recall3": false,
       "recall5": true
     },
@@ -242,12 +245,12 @@
       "recall5": true
     },
     "scheduling-preempt": {
-      "rr": 1,
-      "recall3": true,
-      "recall5": true
+      "rr": 0.0714,
+      "recall3": false,
+      "recall5": false
     },
     "describe-image-asks": {
-      "rr": 0.1429,
+      "rr": 0.1667,
       "recall3": false,
       "recall5": false
     },
@@ -262,7 +265,7 @@
       "recall5": true
     },
     "pr-template": {
-      "rr": 0.125,
+      "rr": 0.0909,
       "recall3": false,
       "recall5": false
     }

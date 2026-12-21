@@ -16,16 +16,19 @@
  *
  * - `rerank.*` — lands with #25, whose `maxDocChars` default is measured
  *   (prefill-bound: ~652 ms at 400 chars/doc);
- * - `includeTests` — #47 sets two different defaults, one for indexing and one
- *   for ranking;
  * - the stale-index policy (#44) and the `ast.grammarDir` override (#28).
+ *
+ * `index.includeTests` and `search.rankTests` are **two keys, not one**, and
+ * deliberately so: tests are half the answer to "everywhere does this appear",
+ * so they are indexed, while whether they may outrank source in a search result
+ * is a separate measurement (`docs/SPEC.md` §5).
  */
 
 /** A leaf value in a config layer. Layers are JSON, so only these are legal. */
 export type ConfigValue = string | number | boolean;
 
 /** How a value is written in a config file, and what env/CLI strings parse to. */
-export type ValueType = "string" | "url" | "integer";
+export type ValueType = "string" | "url" | "integer" | "boolean";
 
 export interface KeySpec {
   /** Dotted path, the only name a user or an error ever sees. */
@@ -40,6 +43,12 @@ export interface KeySpec {
   readonly env: string;
   /** Smallest legal value for an integer key. */
   readonly minimum?: number;
+  /**
+   * For a string key, the values it accepts. A key with one legal value is a
+   * recorded decision, not a knob: the report shows it, and a typo is an error
+   * that names what is supported rather than a silent default.
+   */
+  readonly oneOf?: readonly string[];
   /** True when an empty value disables a feature, so a report must say so. */
   readonly requiresValue?: boolean;
   /** One line for `describeConfig`, phrased so a user can act on it. */
@@ -127,6 +136,31 @@ export const KEYS: readonly KeySpec[] = [
     minimum: 0,
     env: "PI_RAG_CHUNK_OVERLAP_CHARS",
     summary: "Overlap between adjacent chunks in characters",
+  },
+  {
+    path: "index.scope",
+    type: "string",
+    oneOf: ["text"],
+    fallback: "text",
+    env: "PI_RAG_INDEX_SCOPE",
+    summary:
+      "what is indexed — `text` reads text files only, so pdf, docx, xlsx, images and lockfiles are skipped and every skip is named",
+  },
+  {
+    path: "index.includeTests",
+    type: "boolean",
+    fallback: true,
+    env: "PI_RAG_INDEX_INCLUDE_TESTS",
+    summary:
+      "index test files; `find_usages` answers everywhere a symbol appears, and tests are half of that",
+  },
+  {
+    path: "search.rankTests",
+    type: "boolean",
+    fallback: true,
+    env: "PI_RAG_SEARCH_RANK_TESTS",
+    summary:
+      "let test files appear in search results; off is for a repository where tests crowd out source",
   },
   {
     path: "index.dir",
