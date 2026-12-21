@@ -1,6 +1,6 @@
 # The client under test. The project supplies its own final stage; this is the
 # shape an e2e image needs, not a copy of the project's build.
-FROM docker.io/library/node:22-alpine
+FROM docker.io/library/node:26-alpine
 
 RUN apk add --no-cache wget git
 
