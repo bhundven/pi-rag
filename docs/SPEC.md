@@ -4,10 +4,17 @@ You are building **pi-rag** from scratch: a pi extension that gives a coding age
 search, code skeletons, usage lookup, a project wiki, and a quirk memory — running against local
 models over an OpenAI-compatible endpoint.
 
-This spec encodes what the previous implementation (`pi-rag.old`, v0.5.1) learned. Where it states
-a measured fact, **do not re-derive it**; where it states a decision, **do not re-litigate it**
-unless a measurement here contradicts it. Sections marked **Rejected** were researched and are
-recorded so you do not spend a session rediscovering why they don't apply.
+This spec records measured facts and decisions reached by experiment. Where it states a fact,
+**do not re-derive it**; where it states a decision, **do not re-litigate it** unless a measurement
+here contradicts it. Sections marked **Rejected** were researched, and are recorded so the time is
+not spent twice.
+
+**On prior art.** OpenCodeRAG and an earlier internal iteration inform this spec, but neither is a
+target to match. This is a **pi** extension, and pi is a different agentic harness from OpenCode:
+its tool surface, hooks and session model differ, so feature parity is not the goal and 1:1
+correspondence should not be assumed. Where this spec cites prior work it is because something was
+*measured* there, not because it is the reference design. Do not consult the old implementation for
+direction unless this spec leaves a question genuinely open.
 
 ---
 
@@ -147,14 +154,14 @@ async embed(texts: string[], purpose?: "query" | "document"): Promise<number[][]
 
 **Success:** search stays near **1,348 ms** while a re-index runs, instead of 3,108 ms.
 
-## 5b. Gaps from OpenCodeRAG to close in this rewrite
+## 5b. Capabilities to include, and where they come from
 
-**Every claim below was re-verified against the source, not taken from `GAP-ANALYSIS.md`.** That
-document was written at 0.5.0 and one of its seven claims was wrong (noted below). If you add to
-this section, check the code first.
+**Every claim below was verified by experiment or against source, not inherited.** A prior gap
+analysis was six-sevenths reliable: one of its seven claims was wrong (noted below). If you add to
+this section, measure or check the code first.
 
-The previous version ported most of OpenCodeRAG but left these behind. Most are now
-**requirements for this rewrite**, not optional polish. Each is marked **Adopt** (in scope from the
+Prior art in this area includes most of these; several were unimplemented or only partially so.
+They are **requirements here**, judged on what a pi user notices. Each is marked **Adopt** (in scope from the
 start), **Decide** (a judgement call this spec states), or **Reject** (deliberately still out).
 
 ### Adopt — a user notices these immediately
@@ -208,12 +215,12 @@ make the quirk tools depend on an embedding endpoint, and the install most likel
 quirks is the one that has not configured one yet. A similarity threshold is also the wrong tool for
 tens of facts, where lexical overlap is already precise.
 
-**Quirk-on-failure already works — keep it.** Note carefully: `GAP-ANALYSIS.md` claims pi-rag does
-not push quirks after a failed tool call. **That claim is wrong.** `tool_execution_end` calls
-`recallForError()` on `event.isError`, with a per-session cap (`ERROR_RECALL_MAX_PER_SESSION`), a
-`SKIP_TOOLS` list, and `pendingErrorQuirks` for the next turn. Do not rebuild it; preserve it. This
-is also the general lesson: **verify every gap claim against the source before implementing it.**
-Six of the seven gaps in that document check out; this one did not.
+**Quirk-on-failure is a requirement, and was already met once.** A prior gap analysis claimed quirks
+were not pushed after a failed tool call; that claim was wrong — the behaviour existed. The
+requirement stands: on `event.isError`, recall quirks relevant to the error, capped per session,
+with a skip list, delivered on the next turn. The general lesson: **verify an inherited claim
+against working code before building it again** — re-implementing a feature that already exists is
+the most expensive way to be wrong.
 
 **Result richness: extend the breakdown, do not rebuild it.** Verified in source: `RetrievalResult`
 already carries `score` (fused) and `sources: readonly ("vector" | "keyword")[]` — so a result
@@ -384,6 +391,18 @@ Deliberately fake the *vectors*; do not fake the *protocol*.
   test.
 - **The container must not need `/dev/dri`.** If the client needs a GPU, the design is wrong.
 
+### The harness is also the experiment bench
+
+Not only a regression net. The stub profile exists so a claim can be **tested** rather than assumed:
+
+- measuring a ranking change means running the golden set before and after and printing the delta;
+- choosing a store means benchmarking the candidates on the same corpus (§5e);
+- showing a scheduler policy works means running it under injected load.
+
+The failure-injection knobs (wrong dimension, hang, 500, slow) are the mechanism: a falsifiable
+claim is one that can be made to fail on purpose. **If a claim cannot be run here, record it as an
+open question, not as a fact.**
+
 ### The honest limit
 
 This tests a **client against an endpoint**, which is exactly the failure surface a plugin has. It
@@ -416,6 +435,108 @@ Verified on 2026-12-21:
 - the host profile resolves to `127.0.0.1:8100/:8089/:8088`, the stub profile to service names.
 
 Reuse it rather than rewriting it; the stub is the part that takes longest to get right.
+
+## 5d. Engineering practice
+
+### Commits and PRs
+
+**Conventional Commits, small and blunt.** One type and scope per commit, an imperative subject, a
+body only when the reason is not obvious from the diff. A commit that touches two concerns is two
+commits.
+
+- `feat(search): scope results by path hint`
+- `fix(indexer): honour .gitignore on a resume pass`
+
+PR descriptions are short and factual: what changed and why it matters. No self-justification, no
+argument against approaches that were never taken. A reader has the diff.
+
+**Every commit must be independently testable.** If a commit cannot pass the local gate below on its
+own, it is not ready. This is what makes bisect useful and keeps a PR reviewable commit by commit.
+
+### Test before push, verify in CI
+
+Two layers, same commands, so a local failure predicts a CI failure:
+
+| gate | local (`npm run check`) | CI |
+|---|---|---|
+| typecheck | `tsc --noEmit` | same |
+| lint | see below | same |
+| unit | `vitest --run` | same, node matrix |
+| pi harness | `test:pi` | same |
+| e2e | `test:e2e` (stub profile) | same, no GPU |
+| security | `scripts/codeql-local.sh` | `github/codeql-action`, `security-and-quality` |
+
+**The CodeQL suite matters.** CI runs `security-and-quality` on `javascript-typescript`. A bare
+`codeql database create` defaults to `code-scanning.qls`, which omits medium-precision queries
+including `js/file-system-race` — so a local run with the wrong suite reports "0 findings" on code
+CI rejects. The local script must default to the CI suite. `codeql 2.27.7` is installed.
+
+### Tooling status on the reference machine
+
+| tool | state |
+|---|---|
+| `codeql` 2.27.7 | installed |
+| `node` 26.15.1 (native type stripping, built-in test runner) | installed |
+| `gh`, `git` | installed |
+| **`eslint`** | **not installed — ask before adding** |
+| **`prettier`** | **not installed — ask before adding** |
+
+`tsc` and the Node built-in test runner cover typecheck and unit tests without a new dependency.
+Lint and format are the open question: ESLint plus a config is several packages, and
+`node --check` is not a substitute. **Do not install either without asking.** If a formatter is
+wanted, `prettier` with a minimal config is the smaller commitment.
+
+**Rule: if a tool is needed and not installed, ask — do not add it silently.** Every dependency in a
+toolchain is a maintenance cost, and this project has a three-runtime-dependency budget.
+
+### Tests are for establishing truth, not only for catching regression
+
+The e2e layer exists to **test truths and validate falsities**. That means it is also the
+experiment bench:
+
+- To claim a ranking change helps, **measure it and print the difference** (see §8). A change that
+  gains four cases and loses a different four is not an improvement.
+- To claim a storage choice is right, **benchmark the alternatives** (see §5e).
+- To claim a scheduler policy works, **run it under load and show the numbers**.
+
+Assumptions and guesses are not results. If a claim cannot be measured here, record it as an open
+question rather than writing it as a fact.
+
+**No test may be CI-only.** Anything asserted in CI must run locally with the same command, or the
+feedback loop is too slow to be useful and commits thrash.
+
+## 5e. Storage and graph backends: decide by measurement, not by inheritance
+
+The previous implementation used **LanceDB** and never evaluated alternatives. That is not a
+decision, it is a default. This rewrite must choose deliberately.
+
+**Candidates to evaluate** (at least these; add others if they earn a place):
+
+| option | what it offers | why it might win |
+|---|---|---|
+| **LanceDB** (incumbent) | embedded, columnar, ANN + FTS, no server | no process to run; known-quantity |
+| **SQLite** + `sqlite-vec` / FTS5 | embedded, one file, ubiquitous | far smaller surface; FTS5 is battle-tested; may be fast enough |
+| **DuckDB** | embedded, analytical, FTS extension | strong at bulk scan/aggregation |
+| **Qdrant / Weaviate** (server) | real ANN, filtering, graph-ish features | only if a single-file store cannot meet latency |
+| **A graph store** (`gml`/`kuzu`-class, or SQLite with recursive CTEs) | symbol/import edges, call graphs | `find_usages` and a directory-summary graph want edges, not just vectors |
+
+**What to measure, on a real corpus, with the harness in `test/e2e` or a sibling bench:**
+
+1. **Index time and incremental update cost** — the previous project proved indexing is
+   embed-bound, so this is mostly store write cost. Measure it anyway.
+2. **Query latency** for vector, keyword, and fused retrieval, at realistic result counts.
+3. **Recall@k and MRR against a golden set** — the store must not change ranking quality.
+4. **Footprint**: on-disk size, memory, and whether it needs a process. An embedded store that
+   needs no daemon is worth a lot for a plugin that must work with no setup.
+5. **Operational cost**: crash safety, concurrent read while indexing, upgrade/migration story.
+
+**Graph is a separate question from vectors.** A codebase is a graph of declarations, references and
+imports, and no vector store models that. If `find_usages` or a future directory-summary feature is
+better served by edges, evaluate a graph representation *in addition to* the vector store rather
+than forcing one store to do both.
+
+**Do not adopt a server-backed store without a measured reason.** The install most likely to need
+this tool has one machine and no daemon budget.
 
 ## 6. Rejected — do not re-research
 
@@ -458,8 +579,15 @@ Each step is independently testable and leaves the tool more useful than before.
   different four is not an improvement, and an average hides exactly that.
 - The gate exits non-zero when recall drops below the threshold the set declares.
 - `npm run test:pi` passes against the real CLI.
+- `npm run check` passes locally: typecheck, lint, unit, pi harness, e2e (stub profile), codeql.
+  **The same commands run in CI** (§5d) — a local pass predicts a CI pass.
+- Every commit in the history passes `npm run check` on its own, so a bisect is meaningful.
+- The store choice is **recorded as a measured comparison**, not a default (§5e): at least the
+  incumbent LanceDB and one embedded alternative benchmarked on index time, query latency,
+  recall/MRR, footprint and whether a daemon is required.
 - The tool works with **no** embedding endpoint configured for everything except search and index.
 - Nothing machine-specific appears in a default.
+- Commits follow Conventional Commits, small and blunt; PRs say what changed and why, briefly.
 
 ## 9. Two traps worth stating explicitly
 
