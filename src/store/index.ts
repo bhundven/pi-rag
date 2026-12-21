@@ -46,8 +46,12 @@ export interface ChunkRecord {
 export interface SearchHit {
   readonly key: string;
   readonly path: string;
+  /** Byte offsets within the file. */
   readonly start: number;
   readonly end: number;
+  /** 1-based lines, so a hit can be shown without reading the file. */
+  readonly startLine: number;
+  readonly endLine: number;
   /** Cosine similarity for a vector search, `-bm25` for a keyword search. Bigger is better in both. */
   readonly score: number;
 }

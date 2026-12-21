@@ -18,8 +18,7 @@
  * bounds how much it holds in memory and how many files one failure can name.
  */
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { chunk, type ChunkOptions } from "../chunk/index.js";
@@ -30,6 +29,27 @@ import {
 } from "../corpus/index.js";
 import { EmbeddingsError, type EmbeddingsClient } from "../embed/index.js";
 import { openStore, type ChunkRecord, type Store } from "../store/index.js";
+
+import { IndexerError } from "./errors.js";
+import {
+  DEFAULT_SKEW_MS,
+  hashContent,
+  readManifest,
+  writeManifest,
+  type ManifestEntry,
+} from "./manifest.js";
+
+export { IndexerError, type IndexerErrorCode } from "./errors.js";
+export { checkFreshness, type Freshness } from "./freshness.js";
+export {
+  DEFAULT_SKEW_MS,
+  EMPTY_MANIFEST,
+  hashContent,
+  readManifest,
+  writeManifest,
+  type Manifest,
+  type ManifestEntry,
+} from "./manifest.js";
 
 /** Where the store and its manifest live, relative to the workspace root. Derived, never configured. */
 export const STATE_DIR = join(".pi", "pi-rag");
@@ -68,41 +88,6 @@ export interface IndexReport {
   readonly requests: number;
 }
 
-export type IndexerErrorCode =
-  /** `root` is not a git repository, so "ignored" and "tracked" have no answer. */
-  | "not-a-repository"
-  /** Embedding failed; the message names the files in the pass and the client names the endpoint. */
-  | "embed";
-
-export class IndexerError extends Error {
-  readonly code: IndexerErrorCode;
-  readonly hint: string;
-
-  constructor(code: IndexerErrorCode, message: string, hint: string) {
-    super(message);
-    this.name = "IndexerError";
-    this.code = code;
-    this.hint = hint;
-  }
-}
-
-interface ManifestEntry {
-  readonly hash: string;
-  readonly chunks: number;
-}
-
-interface Manifest {
-  readonly version: 1;
-  /** Vector length this index was built with; a store is only openable with it. */
-  readonly dimension: number;
-  readonly files: Record<string, ManifestEntry>;
-}
-
-/** A content hash, not a git hash: 64 bits is ample for "did these bytes change". */
-function hashContent(content: string): string {
-  return createHash("sha256").update(content).digest("hex").slice(0, 16);
-}
-
 function git(root: string, args: readonly string[]): string[] {
   try {
     return execFileSync("git", ["-C", root, ...args], {
@@ -137,57 +122,6 @@ export function listCandidateFiles(root: string): string[] {
   return [...listed].toSorted();
 }
 
-function readManifest(path: string): Manifest {
-  let text: string;
-  try {
-    text = readFileSync(path, "utf8");
-  } catch {
-    // No manifest is the first run, not an error: every file is new.
-    return { version: 1, dimension: 0, files: {} };
-  }
-  const parsed: unknown = JSON.parse(text);
-  if (typeof parsed !== "object" || parsed === null || !("files" in parsed)) {
-    throw badManifest(path);
-  }
-  const raw = parsed.files;
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    throw badManifest(path);
-  }
-  // Validated entry by entry rather than asserted: this file is bookkeeping that decides what is
-  // skipped, so a malformed entry must be an error and not a silently "current" file.
-  const files: Record<string, ManifestEntry> = {};
-  for (const [key, entry] of Object.entries(raw)) {
-    if (typeof entry !== "object" || entry === null) throw badManifest(path);
-    const hash = "hash" in entry ? entry.hash : undefined;
-    const chunks = "chunks" in entry ? entry.chunks : undefined;
-    if (typeof hash !== "string" || typeof chunks !== "number") {
-      throw badManifest(path);
-    }
-    files[key] = { hash, chunks };
-  }
-  const dimension =
-    "dimension" in parsed && typeof parsed.dimension === "number"
-      ? parsed.dimension
-      : 0;
-  return { version: 1, dimension, files };
-}
-
-function badManifest(path: string): IndexerError {
-  return new IndexerError(
-    "not-a-repository",
-    `${path} is not a manifest this build understands`,
-    "delete it and re-index: the manifest is bookkeeping, not data",
-  );
-}
-
-/** Atomic: a half-written manifest would silently claim files are current. */
-function writeManifest(path: string, manifest: Manifest): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const temporary = `${path}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify(manifest, null, 2)}\n`);
-  renameSync(temporary, path);
-}
-
 interface Pass {
   readonly paths: string[];
   readonly rows: ChunkRecord[];
@@ -202,6 +136,9 @@ export async function indexWorkspace(
     options.manifestPath ?? join(root, STATE_DIR, "manifest.json");
   const passSize = options.passSize ?? 512;
 
+  // The watermark is taken before anything is read: a file written after this instant may not be in the
+  // index, and the freshness check treats anything at or after it as possibly stale rather than trusted.
+  const passStartedMs = Date.now();
   const manifest = readManifest(manifestPath);
   const candidates = listCandidateFiles(root).filter(
     (path) => !isCorpusExcluded(path) && isIndexable(path, corpus),
@@ -216,21 +153,28 @@ export async function indexWorkspace(
 
   // Pass 1: what changed. One read per file, hashed — no stat shortcuts, because a hash is the only
   // thing that can answer "same bytes?" and mtime cannot.
-  const files: { path: string; hash: string; content: string }[] = [];
+  const files: {
+    path: string;
+    hash: string;
+    content: string;
+    mtimeMs: number;
+  }[] = [];
   const changed: typeof files = [];
   let unchanged = 0;
   for (const path of candidates) {
     let content: string;
+    let mtimeMs: number;
     try {
       content = readFileSync(join(root, path), "utf8");
+      mtimeMs = statSync(join(root, path)).mtimeMs;
     } catch {
       // A file listed by git and unreadable (a broken symlink, a permission) is not an index failure.
       continue;
     }
     const hash = hashContent(content);
-    files.push({ path, hash, content });
+    files.push({ path, hash, content, mtimeMs });
     if (manifest.files[path]?.hash === hash) unchanged += 1;
-    else changed.push({ path, hash, content });
+    else changed.push({ path, hash, content, mtimeMs });
   }
 
   const seen = new Set(files.map((file) => file.path));
@@ -238,7 +182,11 @@ export async function indexWorkspace(
 
   const nextFiles: Record<string, ManifestEntry> = {};
   for (const file of files)
-    nextFiles[file.path] = { hash: file.hash, chunks: 0 };
+    nextFiles[file.path] = {
+      hash: file.hash,
+      chunks: 0,
+      mtimeMs: file.mtimeMs,
+    };
 
   let store: Store | undefined;
   let dimension = manifest.dimension;
@@ -257,7 +205,11 @@ export async function indexWorkspace(
     if (pieces.length === 0) {
       // A now-empty or binary file: its key stays current, and any chunks it had must go — otherwise a
       // file that becomes binary keeps answering searches with text it no longer contains.
-      nextFiles[file.path] = { hash: file.hash, chunks: 0 };
+      nextFiles[file.path] = {
+        hash: file.hash,
+        chunks: 0,
+        mtimeMs: file.mtimeMs,
+      };
       if ((manifest.files[file.path]?.chunks ?? 0) > 0) cleared.push(file.path);
       continue;
     }
@@ -327,7 +279,11 @@ export async function indexWorkspace(
       const entry = nextFiles[path];
       if (entry !== undefined) {
         const rows = pass.rows.filter((row) => row.path === path).length;
-        nextFiles[path] = { hash: entry.hash, chunks: rows };
+        nextFiles[path] = {
+          hash: entry.hash,
+          chunks: rows,
+          mtimeMs: entry.mtimeMs,
+        };
       }
     }
     chunksWritten += pass.rows.length;
@@ -361,7 +317,32 @@ export async function indexWorkspace(
   }
 
   if (dimension > 0) {
-    writeManifest(manifestPath, { version: 1, dimension, files: nextFiles });
+    // The directories are stat'd *after* the pass, so a directory created by writing state during it
+    // (`.pi/`) is recorded as it is now rather than as it was before the pass began. Additions and
+    // deletions bump a parent's mtime, which is the only cheap way to notice a file that was not in the
+    // listing when the pass ran.
+    const directories = new Map<string, number>();
+    for (const path of Object.keys(nextFiles)) {
+      const directory = dirname(path) === "." ? "." : dirname(path);
+      if (directories.has(directory)) continue;
+      try {
+        directories.set(directory, statSync(join(root, directory)).mtimeMs);
+      } catch {
+        // A directory that is already gone needs no watermark; its files are removed as deletions.
+      }
+    }
+    writeManifest(manifestPath, {
+      version: 2,
+      dimension,
+      watermarkMs: passStartedMs,
+      skewMs: DEFAULT_SKEW_MS,
+      dirs: Object.fromEntries(
+        [...directories.entries()].toSorted(([left], [right]) =>
+          left.localeCompare(right),
+        ),
+      ),
+      files: nextFiles,
+    });
   }
   store?.close();
   options.onProgress?.({
