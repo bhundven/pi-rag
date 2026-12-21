@@ -42,11 +42,21 @@ argument against approaches nobody took.
 
 PR descriptions: what changed and why it matters, in a few sentences. The reviewer has the diff.
 
+## Where work is tracked
+
+[The project board](https://github.com/users/bhundven/projects/4) is the plan: what is next, what is
+in progress, what is left. Each issue says what "done" means. `docs/` records decisions and the
+evidence behind them, never status — a document that says something is not built is a bug.
+
+Pick an item from the board rather than an idea from the prose, and move its card in the same pass as
+the work. A board update leaves no diff, so nothing else will catch a stale card.
+
 ## Tests
 
 - `npm test` — unit
-- `npm run test:pi` — the real CLI against the real extension
-- `npm run test:e2e` — the container stack; see [`test/e2e/README.md`](test/e2e/README.md)
+- `npm run test:pi` — the real CLI against the real extension (issue #33: the script does not exist
+  yet)
+- `npm run test:e2e` — the container stack; see [`test/e2e/README.md`](test/e2e/README.md) (issue #32)
 
 If you add a file type, add its linter in the same commit. If you add a claim about performance or
 ranking, add the measurement.

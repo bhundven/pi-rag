@@ -10,6 +10,28 @@ produced, in [`docs/LESSONS.md`](docs/LESSONS.md).
   rejected and must not be re-researched.
 - [`test/e2e/README.md`](test/e2e/README.md) — the containerised test stack.
 
+## Project state lives in GitHub
+
+**The board is the plan; the docs are the reasoning.** Before deciding what to do, read the tracker,
+not the prose.
+
+| question | source of truth | read it with |
+|---|---|---|
+| what is next, what is left | [the pi-rag board](https://github.com/users/bhundven/projects/4) | Projects MCP `projects_list` / `projects_get`, or `gh project item-list 4 --owner @me` |
+| what "done" means for an item | its issue | Issues MCP `issue_read` / `list_issues` / `search_issues`, or `gh issue view <n>` |
+| why a decision was made | `docs/SPEC.md`, `docs/LESSONS.md` | `read` |
+
+- **`Priority` is the build order**: P0 is the next step, P1 the path to the `search_semantic`
+  milestone, P2 the rest of the build order and the gate, P3 after the milestone. Epic #17 holds the
+  15 build steps as sub-issues.
+- **Status is the project's `Status` field** — not an issue's planning status, not a document. One
+  place, or it disagrees with itself.
+- **Update the tracker in the same pass as the work.** A merged PR whose card stays in `Backlog` is a
+  stale record, and a board update leaves no diff for a reviewer to catch (`docs/LESSONS.md`).
+- **A document must not state what is not yet built.** If a doc says "not yet implemented", that is a
+  bug: link the issue instead. Status tables in prose went stale after every change; that is why they
+  are gone.
+
 ## Non-negotiables
 
 1. **Every change goes through a pull request.** Never push to `main` — it is protected for admins
@@ -38,14 +60,15 @@ produced, in [`docs/LESSONS.md`](docs/LESSONS.md).
 | `npm run build` | emit `dist/` |
 | `npm run package:verify` | assert the tarball contains the entry and no sources |
 
-E2E stack (verified working; the client suite is **not yet implemented**):
+E2E stack (the stub services are verified healthy; the client suite is issue #32):
 
 ```bash
 docker compose -f test/e2e/compose.e2e.yaml --profile stub up -d \
   --wait --wait-timeout 90 stub-embed stub-rerank stub-chat
 ```
 
-`npm run test:pi` and `npm run bench:retrieval` do not exist yet. Do not run them expecting success.
+A script named in an open issue is not in `package.json` yet — check before running it, rather than
+assuming a documented command works.
 
 ## Waiting for CI
 
