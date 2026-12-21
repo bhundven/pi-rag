@@ -1,0 +1,63 @@
+# Contributing
+
+Short version: open a PR against `main`, make `npm run check` pass, keep the commit message blunt.
+
+## Setup
+
+Node 26 or newer. The toolchain is in [`docs/SPEC.md`](docs/SPEC.md) §8.
+
+```bash
+git fetch origin
+git worktree add ../pi-rag-<topic> -b <type>/<topic> origin/main
+cd ../pi-rag-<topic>
+npm ci
+```
+
+**Always cut from `origin/main`, never from another branch.** PRs are squash-merged, so a branch's
+commits are not ancestors of `main`; branching from another branch replays them into your PR.
+
+## Before you push
+
+```bash
+npm run check
+```
+
+It runs typecheck, every linter, unit tests, the pi harness, the e2e stub profile, and CodeQL.
+The same commands run in CI — if local and CI disagree, that is a bug worth reporting.
+
+Every commit must pass on its own. A commit that only passes together with the next one breaks
+`git bisect`.
+
+## Commits and pull requests
+
+[Conventional Commits](https://www.conventionalcommits.org/), small and blunt.
+
+```text
+feat(search): scope results by path hint
+fix(indexer): honour .gitignore on a resume pass
+```
+
+One concern per commit. The body explains only what the diff does not. No self-justification, no
+argument against approaches nobody took.
+
+PR descriptions: what changed and why it matters, in a few sentences. The reviewer has the diff.
+
+## Tests
+
+- `npm test` — unit
+- `npm run test:pi` — the real CLI against the real extension
+- `npm run test:e2e` — the container stack; see [`test/e2e/README.md`](test/e2e/README.md)
+
+If you add a file type, add its linter in the same commit. If you add a claim about performance or
+ranking, add the measurement.
+
+## Design changes
+
+Read [`docs/SPEC.md`](docs/SPEC.md) first. §3 lists measured facts — do not re-derive them. §10 lists
+what was rejected and why — do not re-propose it without a measurement that contradicts it.
+
+A change that contradicts the spec should update the spec in the same PR.
+
+## Security
+
+Do not open a public issue for a vulnerability. See [`SECURITY.md`](SECURITY.md).

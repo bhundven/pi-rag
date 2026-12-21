@@ -1,11 +1,15 @@
 # Markdown lint configuration.
 #
-# Line length is off: prose here is wrapped by hand at ~100 columns, and the
-# spec's tables are wider than 80 by design. Everything else is on.
+# Line length is off: prose is wrapped by hand at ~100 columns, and tables are
+# wider than 80 by design. Table pipe spacing is off for the same reason.
 config:
   MD013: false
-  MD060: false # table pipe spacing: tables are dense on purpose
+  MD060: false
 globs:
   - "**/*.md"
 ignores:
   - "node_modules/**"
+  # Vendored verbatim from upstream; editing it would misrepresent the licence.
+  - "CODE_OF_CONDUCT.md"
+  # Templates start with an h2 by design; GitHub renders them inside a page.
+  - ".github/PULL_REQUEST_TEMPLATE.md"

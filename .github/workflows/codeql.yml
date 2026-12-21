@@ -1,0 +1,32 @@
+name: codeql
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "27 4 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: analyze
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          # Must match scripts/codeql-local.sh. A bare database create defaults
+          # to code-scanning.qls, which omits medium-precision queries and
+          # reports clean on code this suite rejects.
+          queries: security-and-quality
+
+      - uses: github/codeql-action/analyze@v4

@@ -1,0 +1,31 @@
+name: Feature request
+description: Propose a capability or a change in behaviour.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Read `docs/SPEC.md` §10 first — it lists what was rejected and why. A proposal that
+        contradicts it needs a measurement, not an argument.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you cannot do today. Describe the task, not the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+    validations:
+      required: true
+  - type: textarea
+    id: measure
+    attributes:
+      label: How it could be measured
+      description: |
+        Retrieval changes are judged on recall/MRR against a golden set. Performance changes
+        need a number. If it cannot be measured, say so.
+    validations:
+      required: false

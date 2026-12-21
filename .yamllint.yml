@@ -1,0 +1,13 @@
+# yamllint configuration.
+#
+# GitHub's `on:` key is parsed as a boolean by YAML 1.1 linters, so the truthy
+# rule must be off or every workflow reports a false positive. Line length is
+# off because run: blocks and `uses:` lines are long by nature.
+extends: default
+
+rules:
+  line-length: disable
+  truthy:
+    allowed-values: ["true", "false", "on"]
+  document-start: disable
+  comments-indentation: disable

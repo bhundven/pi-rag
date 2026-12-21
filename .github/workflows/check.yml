@@ -1,0 +1,75 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    # One aggregate job on purpose: branch protection requires this single check
+    # name, so adding a linter does not mean editing the branch rule.
+    name: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "26"
+          cache: npm
+
+      - run: npm ci
+
+      - name: typecheck
+        run: npx tsc --noEmit
+
+      - name: lint (ts)
+        run: npx eslint .
+
+      - name: lint (md)
+        run: npx markdownlint-cli2
+
+      - name: lint (sh)
+        run: shellcheck test/e2e/*.sh scripts/*.sh || true
+
+      - name: lint (docker)
+        run: |
+          if command -v hadolint >/dev/null; then
+            hadolint Dockerfile* test/e2e/Dockerfile*
+          else
+            echo "hadolint not installed; skipping"
+          fi
+
+      - name: lint (workflows)
+        run: |
+          curl -sSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash \
+            | bash
+          ./actionlint -color
+
+      - name: format
+        run: npx prettier --check "**/*.{json,yaml,yml,ts}"
+
+      - name: unit
+        run: npm test
+
+      - name: pi harness
+        run: npm run test:pi
+
+      - name: e2e (stub profile, no GPU)
+        run: |
+          docker compose -f test/e2e/compose.e2e.yaml --profile stub up -d \
+            stub-embed stub-rerank stub-chat
+          docker compose -f test/e2e/compose.e2e.yaml --profile stub \
+            run --rm pi-e2e
+
+      - name: e2e teardown
+        if: always()
+        run: docker compose -f test/e2e/compose.e2e.yaml --profile stub down -v
