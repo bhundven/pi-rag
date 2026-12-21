@@ -26,6 +26,13 @@ not the prose.
   15 build steps as sub-issues; the pre-design spikes are epic #41, and P0 there comes first.
 - **Status is the project's `Status` field** — not an issue's planning status, not a document. One
   place, or it disagrees with itself. An item is done when it is closed **and** its card is `Done`.
+- **`Status` is for leaves; an epic has none.** A container's state is its children's, and a stored
+  copy drifts the moment a child moves because nothing recomputes it — the failure `docs/LESSONS.md`
+  records as "one fact, several records". The four epics (#15, #16, #17, #41) carry no `Status` on
+  purpose. They keep `Priority`, which states when a container's work happens: a plan, not state.
+  Derive an epic's state from `gh api repos/bhundven/pi-rag/issues/<n>/sub_issues` when you need it;
+  an epic is closed when its last child closes. GitHub's `Sub-issues progress` column is **not** a
+  substitute — it has no API value, so nothing can check it.
 - **Never link the board from documentation a user reads** (README, CONTRIBUTING, `docs/`) — it is
   private, so the URL is dead text to everyone but the maintainer. Point at the issue, the epic, or
   the issues list instead. This file names the board because an agent holding the maintainer's
