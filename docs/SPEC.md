@@ -489,6 +489,32 @@ argument against approaches that were never taken. A reader has the diff.
 **Every commit must be independently testable.** If a commit cannot pass the local gate below on its
 own, it is not ready. This is what makes bisect useful and keeps a PR reviewable commit by commit.
 
+### Releases: release-please
+
+Configured in `release-please-config.json` and `.release-please-manifest.json`, driven by
+`.github/workflows/release-please.yml` on every push to `main`.
+
+- **`release-type: node`** — bumps `package.json`, maintains `CHANGELOG.md`.
+- **`changelog-type: github`** — notes come from the GitHub API (generated release notes, linked PRs
+  and contributors) rather than the default grouping. Less to maintain by hand.
+- **`bump-minor-pre-major: true`** — pre-1.0, a breaking change bumps the minor, not the major.
+
+**Commit types decide the bump:**
+
+| commit | effect |
+|---|---|
+| `feat` | minor |
+| `fix`, `perf`, `docs`, `ci`, `chore`, `refactor`, `test`, `build` | patch |
+| `!` or `BREAKING CHANGE:` footer | minor while pre-1.0 |
+| no conventional type | **no release** |
+
+So every merged conventional commit releases at least a patch, and a commit without a type is
+invisible to the changelog. That is the practical reason the commit convention in this section is a
+requirement rather than a preference.
+
+A release PR is a normal PR: it must pass `check`, and merging it tags and publishes. Do not push a
+version bump by hand.
+
 ### Branches and worktrees
 
 **Use a worktree per branch, not a checkout switch.**
