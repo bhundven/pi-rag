@@ -47,7 +47,11 @@ act on.
 
 **Never release to test the release pipeline.** Opening the PR already runs the full `check` suite;
 merge to ship, not to find out whether shipping works. Closing a release PR is safe — release-please
-recreates it as commits accumulate. See `docs/SPEC.md` §11.
+recreates it as commits accumulate.
+
+**The first release is the one exception** — release-please needs a manifest version and a tag before
+it can compute later bumps, so `v0.1.0` is merged to initialise the process. One time only. See
+`docs/SPEC.md` §11.
 
 ## Waiting for CI
 

@@ -986,6 +986,16 @@ until the changelog reads like a reason.
 **Closing a release PR is safe.** release-please recreates it from the accumulated commits on the next
 push, so closing is how you say "not yet" without losing anything.
 
+**One exception: the first release exists to bootstrap the process.** release-please needs a manifest
+version and a tag before it can compute later bumps, so the first release is created with
+`Release-As` (§ "The first release is not 1.0.0") and merged even though its changelog may hold no
+feature or fix. That is a one-time setup step, not a precedent: after `v0.1.0` exists, the rule above
+applies unchanged.
+
+The exception is narrow on purpose. It applies to *initialising* release tooling, not to any later
+case where a release would be convenient. If the version already exists and the changelog has no
+feature or fix, the answer is no.
+
 Practical check before merging:
 
 ```bash
