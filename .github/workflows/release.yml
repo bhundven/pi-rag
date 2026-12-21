@@ -34,6 +34,9 @@ jobs:
   assets:
     name: assets
     runs-on: ubuntu-latest
+    # A dispatch from a branch would run that branch's copy of this file. Only
+    # the default branch may rebuild a release.
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -100,6 +103,13 @@ jobs:
           # consumer install path: GitHub Packages requires a token even for
           # public packages. setup-node wrote the .npmrc; the token comes from
           # the environment.
+          version=$(node -p "require('./package.json').version")
+          # Registries refuse to overwrite a version, so a rebuild after a
+          # successful publish must skip rather than fail. Say so out loud.
+          if npm view "@bhundven/pi-rag@${version}" version >/dev/null 2>&1; then
+            echo "@bhundven/pi-rag@${version} is already published; skipping"
+            exit 0
+          fi
           npm publish
 
       - name: Publish to npmjs
