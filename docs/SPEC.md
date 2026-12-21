@@ -578,6 +578,25 @@ is not a gate, and a gate that only works locally is not a check.
 including `js/file-system-race` — so a local run with the wrong suite reports "0 findings" on code
 CI rejects. The local script must default to the CI suite. `codeql 2.27.7` is installed.
 
+### Package manifest and lockfile
+
+`package.json` and `package-lock.json` are committed. The lockfile is required — CI caches on it and
+`npm ci` refuses without it.
+
+**TypeScript is pinned to `^6.0.3`, not 7.** `typescript-eslint` declares
+`typescript >=4.8.4 <6.1.0`; installing TypeScript 7 fails `npm install` with `ERESOLVE`, and no
+released `typescript-eslint` supports it yet. Typecheck runs the same compiler as lint, so they
+cannot diverge. Move to 7 when `typescript-eslint` widens the range — not before.
+
+**No runtime dependencies yet.** `dependencies` is empty on purpose: storage is a measured choice
+(§9), so the store is not installed until the comparison picks one. Dev dependencies carry the
+toolchain.
+
+`npm audit` reports 4 low-severity advisories, all in `markdownlint → micromark-extension-math →
+katex`. They are lint-time only and never reach the shipped package. Dependabot watches them; do not
+run `npm audit fix --force`, which upgrades markdownlint across a major version to silence a
+low-severity lint-time advisory.
+
 ### Toolchain on the reference machine
 
 Global under nvm (`node v26.15.1`). These are **developer tools, not runtime dependencies**, so they

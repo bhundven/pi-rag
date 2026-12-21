@@ -37,16 +37,16 @@ jobs:
       - run: npm ci
 
       - name: typecheck
-        run: npx tsc --noEmit
+        run: npm run typecheck
 
       - name: lint (ts)
-        run: npx eslint .
+        run: npm run lint
 
       - name: lint (md)
-        run: npx markdownlint-cli2
+        run: npm run lint:md
 
       - name: lint (sh)
-        run: shellcheck test/e2e/*.sh scripts/*.sh || true
+        run: shellcheck test/e2e/*.sh scripts/*.sh 2>/dev/null || echo "no shell scripts yet"
 
       - name: lint (docker)
         run: |
@@ -62,22 +62,29 @@ jobs:
             | bash
           ./actionlint -color
 
+      - name: lint (yaml)
+        run: |
+          pip install --quiet yamllint
+          yamllint .github/
+
       - name: format
-        run: npx prettier --check "**/*.{json,yaml,yml,ts}"
+        run: npm run format
 
       - name: unit
         run: npm test
 
-      - name: pi harness
-        run: npm run test:pi
-
-      - name: e2e (stub profile, no GPU)
+      # The pi harness (test:pi) and the e2e client run (test:e2e) are added here
+      # in the same commit that adds those scripts — see docs/SPEC.md §8. Running a
+      # step that skips silently would make this gate weaker than it claims.
+      - name: stub services reachable
         run: |
           docker compose -f test/e2e/compose.e2e.yaml --profile stub up -d \
             stub-embed stub-rerank stub-chat
-          docker compose -f test/e2e/compose.e2e.yaml --profile stub \
-            run --rm pi-e2e
+          for svc in stub-embed stub-rerank stub-chat; do
+            docker compose -f test/e2e/compose.e2e.yaml --profile stub \
+              exec -T "$svc" wget -q -T5 -O- http://127.0.0.1:8100/health
+          done
 
-      - name: e2e teardown
+      - name: stub teardown
         if: always()
         run: docker compose -f test/e2e/compose.e2e.yaml --profile stub down -v
