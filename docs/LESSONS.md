@@ -43,8 +43,18 @@ go green on their own.
 | "`gh pr checks` shows the PR's status" | after a bot push it can show the *previous* commit's suites | query the head commit's check-runs |
 | a merge conflict in a release PR means the changes disagree | it meant release-please had failed and never rebuilt the branch | read the last run's log before resolving by hand |
 
-The pattern: **a document is a claim, and claims decay.** Verify against the thing itself — the API,
-the source, `command -v`, the release notes — before writing it down or acting on it.
+These were not the document "going stale by itself". In every case **a change was made and the record
+of it was not updated in the same pass** — settings applied through `gh api`, a dependency installed, a
+version bumped. Nobody went back to the file afterwards.
+
+The pattern is therefore about the shape of the work, not the trustworthiness of prose: **a change
+outside the repository leaves no diff.** Code and its documentation land in one commit, so the
+mismatch is visible in review. A `gh api` call that flips a branch-protection flag, or a `dnf install`,
+produces nothing in `git status` — the document silently keeps the old value, and the next reader has
+no reason to doubt it.
+
+So: **update the record in the same pass as the change**, and when the change was made outside git,
+read the file back against the API afterwards rather than trusting that you remembered.
 
 ## Silent fallbacks, which are the most expensive kind
 
