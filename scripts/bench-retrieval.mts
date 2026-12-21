@@ -25,8 +25,10 @@
  * the same settings the client reads.
  */
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // The built package, not the sources: Node's type stripping does not rewrite the
 // `.js` specifiers our sources use, and a bench should measure what ships.
@@ -64,9 +66,17 @@ interface BaselineEntry {
   recall5: boolean;
 }
 
+interface CorpusIdentity {
+  files: number;
+  chunks: number;
+  /** Over `path:start:end` of every chunk, so a changed corpus is not a delta. */
+  digest: string;
+}
+
 interface Baseline {
   profile: string;
   model: string;
+  corpus: CorpusIdentity;
   metrics: Metrics;
   /** Per query, so a regression can be named rather than averaged away. */
   perQuery?: Record<string, BaselineEntry>;
@@ -196,19 +206,50 @@ function cosine(a: readonly number[], b: readonly number[]): number {
  * decides the corpus; the window comes from config, so changing a setting moves
  * these numbers rather than being invisible to them.
  */
-function buildCorpus(options: { maxChars: number; overlapChars: number }): { path: string; text: string }[] {
+interface Piece {
+  path: string;
+  start: number;
+  end: number;
+  text: string;
+}
+
+/**
+ * Paths that must never enter the corpus: the golden set is the answer key, the
+ * baseline is a recorded answer, and this script names every query in its own
+ * source. Indexing any of them lets the answer outrank the answer.
+ */
+function excludedPaths(): Set<string> {
+  const excluded = new Set<string>();
+  for (const path of [goldenPath, baselinePath, fileURLToPath(import.meta.url)]) {
+    excluded.add(relative(corpusRoot, path));
+  }
+  return excluded;
+}
+
+function buildCorpus(options: { maxChars: number; overlapChars: number }): Piece[] {
+  const excluded = excludedPaths();
   const listed = execFileSync("git", ["-C", corpusRoot, "ls-files"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  const pieces: { path: string; text: string }[] = [];
+  const pieces: Piece[] = [];
   for (const path of listed.split("\n").filter((entry) => TEXT_FILE.test(entry))) {
+    if (excluded.has(path)) continue;
     let content: string;
     try {
       content = readFileSync(join(corpusRoot, path), "utf8");
     } catch {
       continue;
     }
-    for (const piece of chunk(path, content, options)) pieces.push({ path, text: piece.text });
+    for (const piece of chunk(path, content, options)) {
+      pieces.push({ path, start: piece.start, end: piece.end, text: piece.text });
+    }
   }
   return pieces;
+}
+
+function corpusIdentity(pieces: readonly Piece[]): CorpusIdentity {
+  const files = new Set(pieces.map((piece) => piece.path)).size;
+  const hash = createHash("sha256");
+  for (const piece of pieces) hash.update(`${piece.path}:${piece.start}:${piece.end}\n`);
+  return { files, chunks: pieces.length, digest: hash.digest("hex").slice(0, 16) };
 }
 
 function rankFor(queryVector: readonly number[], corpus: readonly { path: string; vector: readonly number[] }[]) {
@@ -339,7 +380,12 @@ async function main(): Promise<number> {
   });
   const metrics = metricsFor(perQuery);
 
-  process.stdout.write(`\n${identity.line}\n${gpu}\nchunks ${corpus.length}, queries ${golden.queries.length}, ${elapsed}s\n\n`);
+  const corpusNow = corpusIdentity(corpus);
+  process.stdout.write(
+    `\n${identity.line}\n${gpu}\n` +
+      `corpus ${corpusNow.files} files, ${corpusNow.chunks} chunks, digest ${corpusNow.digest}\n` +
+      `queries ${golden.queries.length}, ${elapsed}s\n\n`,
+  );
 
   const baseline = readBaseline(baselinePath);
   if (baseline === undefined) {
@@ -350,6 +396,15 @@ async function main(): Promise<number> {
         ? `baseline: ${baseline.profile}, ${baseline.model}\n`
         : `baseline: WARNING produced by ${baseline.model}, this run by ${identity.model} — the delta compares two models\n`,
     );
+    const comparable = baseline.corpus?.digest === corpusNow.digest;
+    if (baseline.corpus === undefined) {
+      process.stdout.write("  baseline has no corpus identity (older format) — regenerate it before trusting a delta\n");
+    } else if (!comparable) {
+      process.stdout.write(
+        `  CORPUS CHANGED: ${baseline.corpus.chunks} chunks (${baseline.corpus.digest}) -> ` +
+          `${corpusNow.chunks} (${corpusNow.digest}); the difference below is not a comparison\n`,
+      );
+    }
     for (const name of METRICS) {
       const before = baseline.metrics[name];
       const after = metrics[name];
@@ -361,7 +416,7 @@ async function main(): Promise<number> {
 
     // Named, not averaged: a change that gains four and loses a different four is
     // not an improvement, and a mean cannot say so.
-    const recorded = baseline.perQuery;
+    const recorded = comparable ? baseline.perQuery : undefined;
     if (recorded === undefined) {
       process.stdout.write("  baseline has no per-query detail (older format) — regenerate it to name cases\n");
     }
@@ -416,6 +471,7 @@ async function main(): Promise<number> {
     const record: Baseline = {
       profile: process.env["BENCH_PROFILE"] ?? "unspecified",
       model: identity.model,
+      corpus: corpusNow,
       metrics,
       perQuery: perQueryRecord,
     };
