@@ -1,0 +1,470 @@
+# Build spec: pi-rag (rewrite)
+
+You are building **pi-rag** from scratch: a pi extension that gives a coding agent semantic
+search, code skeletons, usage lookup, a project wiki, and a quirk memory — running against local
+models over an OpenAI-compatible endpoint.
+
+This spec encodes what the previous implementation (`pi-rag.old`, v0.5.1) learned. Where it states
+a measured fact, **do not re-derive it**; where it states a decision, **do not re-litigate it**
+unless a measurement here contradicts it. Sections marked **Rejected** were researched and are
+recorded so you do not spend a session rediscovering why they don't apply.
+
+---
+
+## 1. What it is, and what it replaces
+
+pi has **no** `search_semantic`. Its built-in tools are `read`, `bash`, `edit`, `write`, `grep`,
+`find`, `ls`, plus `codemode` and `tool_search`. The tools below reach pi only through
+opencode-rag's MCP server today, so every tool you build **removes a dependency**, not adds a
+capability pi never had.
+
+| tool | replaces | what it does |
+|---|---|---|
+| `search_semantic` | opencode-rag MCP | vector + keyword search over an indexed workspace |
+| `get_file_skeleton` | opencode-rag MCP | declarations with line ranges, no bodies |
+| `find_usages` | opencode-rag MCP | every read/write of a symbol, with context |
+| `describe_image` | opencode-rag MCP | description of a screenshot or diagram |
+| `wiki_graph` / `wiki_lint` | nothing | read-only checks over a project wiki |
+| `add_quirk` / `recall_quirks` / `update_quirk` / `delete_quirk` | nothing | a local memory of project facts |
+
+**Milestone:** `search_semantic` working end to end is the first point where pi-rag makes the MCP
+server unnecessary for a real task. Build to that first.
+
+## 2. Constraints that shape everything
+
+- **Local models, one shared GPU.** The stack is `linux <-> systemd <-> (llama.cpp <-> litellm)
+  <-> agent`. The chat model runs on the discrete GPU; embedder, reranker, vision and a decision
+  model share the integrated GPU. Assume the embedder may be a 0.6B model with **8k context**.
+- **Any OpenAI-compatible endpoint.** Do not assume a specific server, model, dimension, or port.
+  Every such value is a configuration key with a neutral default.
+- **No machine in the defaults.** No paths, hostnames, hardware, model names, ports, or private
+  corpus names. A single setup is one use case among many.
+- **Three runtime dependencies maximum.** The previous version had three; treat growth as a cost.
+
+## 3. Measured facts — treat as given
+
+These were measured on the reference machine. Reproduce them only if you suspect the environment
+differs.
+
+**Indexing is embed-bound.** `embed` is **96.3% of wall time**; writes are 3.4%; chunking, reading
+and walking together are **0.005%**. Total headroom in the loop is about **1.26×**. So faster
+indexing means a faster model, smaller chunks, or fewer files — **not loop surgery**.
+
+**Batch size is not a lever.** The server is **flat from batch 1 to 16**. Do not trade batch size
+for throughput.
+
+**Chunks/s is not comparable across text sizes.** 2,000-character chunks: **9.2 chunks/s**. 100-
+character texts: **92 chunks/s**. An earlier "78 chunks/s" compared short texts against a real
+pass and made a 1.3× gap look like 10×.
+
+**Benchmarks need distinct inputs.** The server reuses slots for identical prompts: the same text
+repeated measured **13.7 chunks/s** against **9.2** for distinct text. Applies to rerank too.
+
+**The embedder's context is a hard limit.** A realistic 100-line code chunk is **~2,850 tokens**.
+A 2,048-token server context rejects it with `exceed_context_size_error`. Size `--ctx-size` from
+real chunks, not from a guess: 2,048 looked generous and failed.
+
+**A re-index collides with an interactive search.** Measured: rerank is **1,348 ms** alone and
+**3,108 ms** while a re-index runs. This is the only contention that matters; vision and decision
+are rare, and a query embed is **12 ms**.
+
+**Desktop/terminal effects are real but separate from model contention.** Removing a terminal's
+background blur cut idle GPU busy from 27–33% to 3–6% and halved desktop jitter, but did **not**
+change model-vs-model contention ratios. Do not conflate the two.
+
+## 4. Decisions to keep
+
+**Storage: LanceDB.** Vector store plus a keyword index. Persist the keyword index rather than
+rebuilding it.
+
+**Incremental indexing: git diff.** Three conditions make this correct — get them right and test
+them:
+1. an untracked file is new, and must be indexed;
+2. a file whose hash changed is re-indexed, even if git shows no diff (a rewrite of identical
+   content is not a change; a change in an unsaved file is not visible);
+3. a deleted file's chunks are removed.
+
+**Retrieval: reciprocal rank fusion plus a declaration boost.** Fusion over the vector and keyword
+legs, a per-file cap so one file cannot fill the results, and an adjacent-chunk merge so a
+function's parts come back together. A declaration boost ranks a *declaration* above an incidental
+mention: measured **+0.067 recall@5, +0.083 MRR** on the golden set, which is what earns it.
+
+**Chunking.** Deterministic, pure `(path, content, options) -> chunks`. The previous default was
+**2,000 characters with 200 overlap**, and it worked well; the alternative (100 *lines*) produced
+~2,850-token chunks that sat at the edge of an 8k embedder. Whichever you choose, **size from real
+chunks and measure** — do not assume a line count is generous.
+
+**Batch by tokens, not texts.** A server's context is measured in tokens, so a text count cannot
+keep a request legal: **32 chunks of one large file reached 42k tokens and aborted a whole index
+pass** against an 8,192-token context. Split requests on *either* limit; the previous default was
+**4,096 estimated tokens per request**.
+
+**Skeletons: tree-sitter, only for languages that occur.** Do not preload a grammar for every
+language; load on first use, and only for languages actually in the workspace.
+
+**Configuration: no machine in the defaults.** See §2.
+
+**Quirks: a lexical store, no embeddings.** Deliberately not vector-retrieved: it would make the
+quirk tools depend on an embedding endpoint, and the install most likely to be collecting quirks is
+the one that has not configured one yet. A similarity threshold is the wrong tool for tens of
+facts, where lexical overlap is already precise.
+
+**Testing: three layers, because they fail differently.**
+- **Unit** — pure functions, injected clock and model calls. Cheap enough to mutation-check.
+- **pi harness** — the real CLI, the real extension, a stub provider answering `streamSimple`
+  itself, throwaway agent/session dirs, assertions on the session JSONL. **The only automated layer
+  that can see what pi does with a return value.**
+- **Dogfood** — the installed build in a real session. A measurement, not a test.
+
+The previous version shipped quirk injection with **900 passing unit tests** and still wrote its
+block twice into a resumed session, because the fake context had no session manager to read. Do not
+trust unit green.
+
+## 5. Scheduling — a new requirement, and the reason for this section
+
+Scheduling belongs at **this layer**, and nowhere below it. Verified per layer:
+
+| layer | why it cannot |
+|---|---|
+| linux | GPU priority classes exist, but promoting needs `CAP_SYS_NICE`, apps never request one, and the kernel cannot tell query from document work |
+| systemd | orders *units*; the collision is between *requests inside one service* |
+| llama.cpp | `--prio`/`--prio-batch` are **CPU thread** priority; no per-request GPU priority |
+| litellm | **not in the path** — the client talks straight to the embed/rerank endpoints |
+
+The embedder interface already carries the distinction:
+
+```ts
+async embed(texts: string[], purpose?: "query" | "document"): Promise<number[][]>
+```
+
+`purpose: "query"` **is** interactive; `"document"` **is** batch. The information exists only here.
+
+**Required:**
+1. **Two-tier admission.** Query embeds preempt document embeds at a chunk boundary.
+2. **Interactive-since timestamp.** Record when a query embed or rerank starts; the indexer checks
+   it before the next batch and defers if a search ran recently.
+3. **Fail open.** If the policy throws, submit the batch. A guard must never stall an index.
+
+**Success:** search stays near **1,348 ms** while a re-index runs, instead of 3,108 ms.
+
+## 5b. Gaps from OpenCodeRAG to close in this rewrite
+
+**Every claim below was re-verified against the source, not taken from `GAP-ANALYSIS.md`.** That
+document was written at 0.5.0 and one of its seven claims was wrong (noted below). If you add to
+this section, check the code first.
+
+The previous version ported most of OpenCodeRAG but left these behind. Most are now
+**requirements for this rewrite**, not optional polish. Each is marked **Adopt** (in scope from the
+start), **Decide** (a judgement call this spec states), or **Reject** (deliberately still out).
+
+### Adopt — a user notices these immediately
+
+**Rerank must actually work, or the knob must not exist.** In the old build `rerank.*` was
+validated, reported by `describeConfig()`, and **never applied** — a silent no-op in a config file,
+which is the worst kind of trap. Implement it properly, including the parts that make it safe:
+- `candidates` (how many to rerank), `timeoutMs`, `queryTemplate`;
+- **a cooldown** after repeated failures (`cooldownThreshold`, `cooldownMs`) so a dead reranker
+  degrades to fusion order instead of timing out every query;
+- a bounded score cache keyed on `(query, document)`;
+- **fail open**: any error keeps fusion order and logs, never fails the search.
+
+Sizing warning, measured: rerank is **prefill-bound**, not candidate-bound. 20 candidates cost
+~368 ms at 200 chars/doc, ~652 at 400, ~1,058 at 800, and ~1,569 at 1,200 — so **`maxDocChars` is
+the single highest-leverage knob** and batch/ubatch/threads/ctx all measured flat. Default
+`maxDocChars` low (about 400) and make it configurable.
+
+**Index must honour `.gitignore`.** The old build indexed by hand-maintained `excludeDirs` only, so
+`dist/`, vendored trees and build output polluted results and slowed indexing. Use git's own ignore
+resolution. Also keep the existing behaviour of excluding obvious generated files (lockfiles.
+
+**Search must be scoped.** Add `pathHints`, `languageHints`, `fileExtensions` to `search_semantic`.
+Without them an agent on a large repo cannot say "only `src/`" or "only TypeScript" and must read
+candidates to confirm — which is the cost the tool exists to remove.
+
+**Search must not silently use a stale index.** Options: a file watcher, or an on-demand freshness
+check before a search. A watcher is more correct; a check is simpler and cheaper. **Decide one and
+state it in the config**, because "results are stale until you remember to index" is a footgun.
+
+### Decide — this spec's position
+
+**Language-aware chunking: adopt, but measure it.** The old build used a deterministic line/char
+window and flagged tree-sitter boundaries as an unmeasured open question. You are already building
+tree-sitter for `get_file_skeleton`, so the marginal cost is low. **Adopt it, and prove it with the
+benchmark**: if recall@5 and MRR do not move on the golden set, keep the simple window and record
+why. Do not ship it on intuition.
+
+**Chunk enrichment (per-chunk LLM description): reject for now.** It costs an extra model call per
+chunk at index time — on a shared GPU that is exactly the load we are trying to reduce — and its
+benefit is unmeasured. Revisit only if the benchmark shows poorly-named code failing to be found.
+
+**Non-code content (pdf/docx/xlsx/images): decide explicitly.** The old build excluded it by
+omission, which the gap analysis correctly called out as not-a-decision. For a *code* tool, text
+files only is defensible — but say so in the config and docs, so it is a choice rather than an
+accident.
+
+**Quirk recall: keep lexical; do not copy OpenCodeRAG's vector approach.** OpenCodeRAG indexed
+quirks as vector chunks and injected by similarity. The old build's reasoning stands: that would
+make the quirk tools depend on an embedding endpoint, and the install most likely to be collecting
+quirks is the one that has not configured one yet. A similarity threshold is also the wrong tool for
+tens of facts, where lexical overlap is already precise.
+
+**Quirk-on-failure already works — keep it.** Note carefully: `GAP-ANALYSIS.md` claims pi-rag does
+not push quirks after a failed tool call. **That claim is wrong.** `tool_execution_end` calls
+`recallForError()` on `event.isError`, with a per-session cap (`ERROR_RECALL_MAX_PER_SESSION`), a
+`SKIP_TOOLS` list, and `pendingErrorQuirks` for the next turn. Do not rebuild it; preserve it. This
+is also the general lesson: **verify every gap claim against the source before implementing it.**
+Six of the seven gaps in that document check out; this one did not.
+
+**Result richness: extend the breakdown, do not rebuild it.** Verified in source: `RetrievalResult`
+already carries `score` (fused) and `sources: readonly ("vector" | "keyword")[]` — so a result
+already says *which legs* matched. What is missing versus OpenCodeRAG is the **per-leg score**:
+a cosine similarity and a BM25 score are not comparable, but their *ranks* are, so a rank plus the
+leg name is enough for an agent to reason about why a hit placed where it did. Add that; do not add
+`structuredContent`.
+
+### Reject — still out of scope
+
+Web UI / TUI, MCP server, and skills/tasks surfaces: pi has its own and MCP is the indirection this
+package removes. A shell guard or decision model: that needs pi's `tool.on` hook and is a separate
+extension. OpenCodeRAG's eval tuner/gate CLI: a golden set is workspace-specific, so ship the
+*format* and a set for one repo, not a dependency that only works on the maintainer's corpus.
+
+### Two defaults to revisit separately
+
+`includeTests: false` was set for indexing cost. But `find_usages` exists to answer "everywhere this
+appears", and tests are half the answer — so the two defaults should **not** be shared. Index tests;
+keep them out of *ranking* if that helps.
+
+## 5c. End-to-end testing in a container
+
+A unit test proves what someone thought to assert. The pi harness proves what pi does with a return
+value. **A container proves the tool works against services it did not write.** That third layer is
+what this section specifies.
+
+### Can a container reach the host's llama-servers? Verified, with one gotcha
+
+Yes — but **not the way you would guess**. Every service binds loopback only:
+
+```
+127.0.0.1:8088  llama-server (chat, dGPU)
+127.0.0.1:8089  llama-server (rerank, iGPU)
+127.0.0.1:8100  llama-server (embed,  iGPU)
+127.0.0.1:8110  llama-server (vision, iGPU)
+127.0.0.1:8111  llama-server (decision, iGPU)
+127.0.0.1:4000  litellm
+```
+
+Measured in this environment:
+
+| container networking | reaches `127.0.0.1:8100`? |
+|---|---|
+| `--network=host` (podman, rootless) | **yes** — `{"status":"ok"}` |
+| default bridge, via `host.containers.internal` | **no** — that resolves to `169.254.1.2`, and a loopback-bound listener has nothing there |
+
+So the default bridge **cannot** reach these services without either re-binding them to `0.0.0.0`
+(needs unit edits and firewall thought) or proxying. **Do not require that.** Two compose profiles,
+one per situation:
+
+### Profile 1: `host` — developer, against the real GPU stack (podman or Docker)
+
+For a person on the reference machine, run the client with host networking so it uses the actual
+local models. Cheapest and most realistic. **Both runtimes support this** (see the table above) —
+podman natively, Docker Desktop once host networking is enabled.
+
+```yaml
+# compose.e2e.yaml
+services:
+  pi-e2e:
+    build: .
+    network_mode: host          # reaches 127.0.0.1:8100 etc. unchanged
+    environment:
+      PI_RAG_EMBED_BASEURL: http://127.0.0.1:8100/v1
+      PI_RAG_RERANK_BASEURL: http://127.0.0.1:8089/v1
+    volumes:
+      - ./test-fixtures/workspace:/workspace:ro
+      - ./out:/out
+    command: ["npm", "run", "test:e2e"]
+```
+
+**Works with both podman and Docker, but Docker needs one setting enabled.**
+
+From Docker's own documentation (`docs.docker.com/engine/network/drivers/host`):
+
+> If you use the `host` network mode for a container, that container's network stack isn't
+> isolated from the Docker host (the container shares the host's networking namespace) …
+> **This feature works in both directions.** This means you can access a server that is running
+> in a container from your host and **you can access servers running on your host from any
+> container that is started with host networking enabled.**
+
+**Measured on the reference machine (2026-12-21), all four services on `127.0.0.1` only:**
+
+| command | result |
+|---|---|
+| `podman run --rm --network=host … :8100/health` | ✅ `{"status":"ok"}` |
+| `docker run --rm --network=host … :8100/health` | ✅ `{"status":"ok"}` (after enabling the setting) |
+| `docker run --rm --network=host … :8088 :8089 :8110 :8111` | ✅ all `{"status":"ok"}` |
+| `docker run --rm --network=host … :4000/health/liveliness` | ✅ `"I'm alive!"` (litellm) |
+| `docker run --rm --network=host` **real POST** to `:8100/v1/embeddings` | ✅ returned 1024-dim vectors from the **actual iGPU model** |
+| `docker compose -f … up` with `network_mode: host` | ✅ `{"status":"ok"}` |
+| `podman compose -f … up` | ❌ shells out to Docker's compose plugin, then looks for the **podman socket** and fails |
+| `podman run --network=host` (no compose) | ✅ |
+
+Two conclusions the compose file must respect:
+
+1. **`network_mode: host` in compose works on Docker.** Do not add `extra_hosts` or
+   `host.docker.internal:host-gateway`; neither reaches a loopback-bound listener, and both are
+   unnecessary once host networking is on.
+2. **`podman compose` is not the podman path on this box — and the cause is documented.** `podman
+   compose` is *by design* a thin wrapper around an external provider, and per its own help text:
+   *"The default compose providers are docker-compose and podman-compose. **If installed,
+   docker-compose takes precedence** since it is the original implementation."* So it picks Docker's
+   plugin, then sets up the podman socket, which is inactive here. Two fixes, pick one:
+   - **`dnf install podman-compose`** (available in Fedora as `podman-compose-1.6.0-2.fc45`) and
+     select it with `PODMAN_COMPOSE_PROVIDER=podman-compose` (or `compose_providers` in the
+     `[engine]` table of `containers.conf`);
+   - **start `podman.socket`** and use the stock `docker-compose` binary against it. The
+     podman-compose README documents this as a supported alternative, with one caveat: *"you lose the
+     process-model (e.g. `docker-compose build` will send a possibly large context tarball to the
+     daemon)"* — acceptable for an e2e test that does not build a large image. For podman,
+   either use plain `podman run --network=host`, install `podman-compose`, or start
+   `podman.socket` — pick one and document it. **Do not claim "podman compose works" without
+   testing it.**
+
+Consequence for the spec: **take the endpoint from an environment variable and never hardcode it.**
+The compose file must work unchanged on both runtimes, and the docs must tell a Docker user to flip
+that one setting before concluding it doesn't work.
+
+```bash
+# verification both runtimes should pass before running e2e
+docker run --rm --network=host alpine wget -qO- http://127.0.0.1:8100/health
+podman run --rm --network=host alpine wget -qO- http://127.0.0.1:8100/health
+```
+
+### Profile 2: `stub` — CI, no GPU, no host services
+
+A GitHub runner has no 780M and no 5070. The e2e job must therefore run against **stub services in
+the same compose project**, not the host:
+
+- a tiny HTTP service implementing `/v1/embeddings`, `/v1/rerank` and `/v1/chat/completions` with
+  deterministic, fixed-dimension vectors (a hash-based fake is enough);
+- the client under test pointed at those by service name (`http://stub-embed:8100/v1`).
+
+This is what makes the test CI-viable, and it tests the thing that actually breaks: **request
+shapes, response parsing, batching, token budgeting, error handling** — not model quality.
+Deliberately fake the *vectors*; do not fake the *protocol*.
+
+### What each profile proves
+
+| | host profile | stub profile |
+|---|---|---|
+| real model output quality | ✅ | ❌ |
+| request/response contract | ✅ | ✅ |
+| batching and token budget behaviour | ✅ | ✅ |
+| dimension mismatch detection | ✅ | ✅ (stub can return the wrong dimension) |
+| timeouts, cooldown, fail-open | partly | ✅ (stub can hang or 500 on demand) |
+| runs on a GPU-less runner | ❌ | ✅ |
+
+**Required test cases** (identical across profiles, so a failure means the same thing):
+1. index a small fixture workspace, then `search_semantic` finds a known symbol;
+2. a search returns file, line range and score, and reports what was withheld;
+3. `get_file_skeleton` returns ranges that match the file;
+4. `find_usages` finds a symbol in a fixture where it appears twice;
+5. **the embedder returns the wrong dimension** → a named, actionable error, not a silent wrong answer;
+6. **the reranker hangs** → the search still returns fusion order within the timeout (fail open);
+7. **no embedding endpoint configured** → search says so and suggests a plain file search;
+8. the quirk tools work with **no endpoint at all** (this is the design constraint from §4).
+
+### Isolation requirements
+
+- **A throwaway workspace per run.** Copy fixtures into a temp dir inside the container; never touch
+  the host checkout.
+- **No network egress except the declared endpoints.** The only tool that may leave the machine is
+  `describe_image`, and it must ask first — assert that in a test.
+- **Pin the base image by digest.** An e2e test that changes its environment between runs is not a
+  test.
+- **The container must not need `/dev/dri`.** If the client needs a GPU, the design is wrong.
+
+### The honest limit
+
+This tests a **client against an endpoint**, which is exactly the failure surface a plugin has. It
+does not test the GPU, the scheduler, or model quality — those belong to the dogfood layer (§4) on
+real hardware. State that in the docs so nobody mistakes a green e2e run for "the stack works".
+
+### A working reference implementation
+
+`test/e2e/` already contains the stack this section describes, verified end to end:
+
+```
+test/e2e/
+  compose.e2e.yaml    two profiles: stub (default, CI) and host (real GPU)
+  stub_server.py      deterministic stand-in for embed / rerank / chat
+  Dockerfile.stub     stub image (python:3.13-alpine + wget)
+  Dockerfile.e2e      client image shape (the project supplies its own install)
+  preflight.sh        fails fast when an endpoint is unreachable
+  test-fixtures/      a two-file workspace copied into /workspace per run
+  README.md           how to run each profile, and the failure-injection knobs
+```
+
+Verified on 2026-12-21:
+
+- the stub stack builds, starts and reports **healthy**;
+- each stub service answers its own route and **404s the others**, so a client wired to the wrong
+  port fails loudly instead of getting plausible answers;
+- `STUB_FAIL_MODE=error STUB_FAIL_ON=embeddings` returns 500 from that endpoint while rerank stays
+  healthy — failure injection works through compose;
+- `preflight.sh` reports each endpoint and **exits non-zero** on an unreachable one;
+- the host profile resolves to `127.0.0.1:8100/:8089/:8088`, the stub profile to service names.
+
+Reuse it rather than rewriting it; the stub is the part that takes longest to get right.
+
+## 6. Rejected — do not re-research
+
+- **Prompt caching / whole-corpus prompting.** Beats RAG under ~200k tokens; a real workspace is
+  far larger.
+- **HyDE / LLM query expansion.** An agent that can call `search_semantic` repeatedly already has a
+  cheaper form of it. Revisit only if the eval harness shows a retrieval gap.
+- **Late chunking.** A property of the embedding stack, not our code; incompatible with "any
+  OpenAI-compatible endpoint".
+- **GraphRAG-style entity graphs.** Research pipeline whose numbers depend on its tuning corpus;
+  `find_usages` + `search_semantic` already covers its local-search shape. The one cheap, separable
+  idea is a generated directory summary.
+- **Vector recall for quirks.** See §4.
+
+## 7. Build order
+
+Each step is independently testable and leaves the tool more useful than before.
+
+1. Config
+2. Chunking — pure, test first
+3. Embeddings client — with the dimension check that catches a silently wrong model
+4. Store — behind a `types` interface so LanceDB is replaceable
+5. Indexer — walk, chunk, embed, write; git-diff driven
+6. Keyword index — persisted
+7. Retrieval — vector + keyword fusion, per-file cap, adjacent merge, declaration boost
+8. `search_semantic` — **first milestone: it replaces the MCP server for a real task**
+9. `get_file_skeleton` — tree-sitter
+10. `find_usages`
+11. `wiki_graph` / `wiki_lint`
+12. Quirks
+13. **Scheduling policy** (§5) — needs 5 and 8 to exist first
+14. `describe_image` — the only tool that leaves the machine, so the only one that asks
+
+## 8. Definition of done
+
+- `search_semantic` returns useful results on a workspace the agent has never seen, and a miss is
+  visible in the output (file, lines, score) rather than silent.
+- `npm run bench:retrieval` prints a **difference**, not just a score:
+  `recall@5 0.88 -> 0.92 (+0.04)`, with **lost cases named** — a change that gains four and loses a
+  different four is not an improvement, and an average hides exactly that.
+- The gate exits non-zero when recall drops below the threshold the set declares.
+- `npm run test:pi` passes against the real CLI.
+- The tool works with **no** embedding endpoint configured for everything except search and index.
+- Nothing machine-specific appears in a default.
+
+## 9. Two traps worth stating explicitly
+
+- **The injected quirk block arrives as a user-role message *after* the prompt**, not before.
+  Anything reading "the last user message" sees the block, not what the user typed. The pi harness
+  caught this; unit tests did not.
+- **Recall@5 saturates on a small corpus.** MRR and recall@3 still move, so report those when
+  judging a ranking change; recall@5 can only detect regressions.

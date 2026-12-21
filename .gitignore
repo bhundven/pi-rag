@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.tsbuildinfo
+
+# The index and store: derived data, rebuilt from the corpus.
+# A cloned repo must not inherit someone else's index.
+.pi/pi-rag/
+
+# Local quirk memory. This one IS committed on purpose in a corpus repo:
+# it is the project's own hard-won facts, not derived data.
+# .pi/quirks/    <- deliberately NOT ignored
+
+# The project wiki IS committed on purpose.
+# .pi/wiki/      <- deliberately NOT ignored
+
+# Test and coverage output
+coverage/
+*.log
+
+# Editor and OS noise
+.DS_Store
+*.swp
+*~
+
+# Local overrides
+.pi-rag.local.json

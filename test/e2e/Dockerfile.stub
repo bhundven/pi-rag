@@ -1,0 +1,10 @@
+FROM docker.io/library/python:3.13-alpine
+
+# The stub needs nothing beyond the stdlib plus wget for the healthcheck.
+RUN apk add --no-cache wget
+
+WORKDIR /app
+COPY stub_server.py /app/stub_server.py
+
+EXPOSE 8100
+CMD ["python3", "/app/stub_server.py", "--port", "8100"]

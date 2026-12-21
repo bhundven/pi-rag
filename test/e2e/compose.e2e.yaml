@@ -1,0 +1,129 @@
+# End-to-end test stack for pi-rag.
+#
+# Two profiles:
+#
+#   stub   (default) - entirely self-contained. Three stub services on a compose
+#                      network. No GPU, no host services, runs on a CI runner.
+#   host             - the client only, borrowing the real llama-servers that
+#                      already run on this machine. Developer use.
+#
+# Usage
+#   docker compose -f compose.e2e.yaml up --abort-on-container-exit --exit-code-from pi-e2e
+#   docker compose -f compose.e2e.yaml --profile host up --abort-on-container-exit \
+#          --exit-code-from pi-e2e
+#
+# podman users: `podman compose` prefers docker-compose when installed, so select
+# podman's own provider first (or set compose_providers in containers.conf):
+#   PODMAN_COMPOSE_PROVIDER=/usr/bin/podman-compose podman compose -f compose.e2e.yaml up
+#
+# Endpoints are ALWAYS taken from the environment, never hardcoded, because the
+# correct host varies by runtime and platform. See docs/SCHEDULING.md and the
+# rewrite spec for why.
+
+name: pi-rag-e2e
+
+services:
+  # ---- stub profile: the default, and the only one CI can run ----------------
+
+  stub-embed:
+    build:
+      context: .
+      dockerfile: Dockerfile.stub
+    profiles: ["", "stub"]
+    environment:
+      STUB_SERVES: embeddings
+      STUB_EMBED_DIM: "${STUB_EMBED_DIM:-1024}"
+      STUB_FAIL_MODE: "${STUB_FAIL_MODE:-none}"
+      STUB_FAIL_ON: "${STUB_FAIL_ON:-}"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T3", "-O-", "http://127.0.0.1:8100/health"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+      start_period: 2s
+
+  stub-rerank:
+    build:
+      context: .
+      dockerfile: Dockerfile.stub
+    profiles: ["", "stub"]
+    environment:
+      STUB_SERVES: rerank
+      STUB_FAIL_MODE: "${STUB_FAIL_MODE:-none}"
+      STUB_FAIL_ON: "${STUB_FAIL_ON:-}"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T3", "-O-", "http://127.0.0.1:8100/health"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+      start_period: 2s
+
+  stub-chat:
+    build:
+      context: .
+      dockerfile: Dockerfile.stub
+    profiles: ["", "stub"]
+    environment:
+      STUB_SERVES: chat
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T3", "-O-", "http://127.0.0.1:8100/health"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+      start_period: 2s
+
+  # ---- the client under test -------------------------------------------------
+
+  pi-e2e:
+    build:
+      context: ../..                       # the project root
+      dockerfile: test/e2e/Dockerfile.e2e
+    depends_on:
+      stub-embed:
+        condition: service_healthy
+        required: false
+      stub-rerank:
+        condition: service_healthy
+        required: false
+      stub-chat:
+        condition: service_healthy
+        required: false
+    environment:
+      # Stub profile (compose network, service names resolve).
+      E2E_EMBED_BASEURL: "${E2E_EMBED_BASEURL:-http://stub-embed:8100/v1}"
+      E2E_RERANK_BASEURL: "${E2E_RERANK_BASEURL:-http://stub-rerank:8100/v1}"
+      E2E_CHAT_BASEURL: "${E2E_CHAT_BASEURL:-http://stub-chat:8100/v1}"
+      # Set to 1 to assert every endpoint is reachable before running the suite.
+      E2E_REQUIRE_ENDPOINTS: "${E2E_REQUIRE_ENDPOINTS:-1}"
+    volumes:
+      - ./test-fixtures:/fixtures:ro
+      - e2e-out:/out
+    tmpfs:
+      # throwaway workspace: never touch the host checkout
+      - /workspace:mode=1777
+    working_dir: /workspace
+    command: ["sh", "-c", "/app/preflight.sh && cp -r /fixtures/. /workspace/ && npm run test:e2e"]
+
+  # ---- host profile: the same client, against the real GPU stack -------------
+
+  pi-e2e-host:
+    build:
+      context: ../..                       # the project root
+      dockerfile: test/e2e/Dockerfile.e2e
+    profiles: ["host"]
+    network_mode: host          # reaches 127.0.0.1:8100 etc. unchanged
+    environment:
+      E2E_EMBED_BASEURL: "${E2E_EMBED_BASEURL:-http://127.0.0.1:8100/v1}"
+      E2E_RERANK_BASEURL: "${E2E_RERANK_BASEURL:-http://127.0.0.1:8089/v1}"
+      E2E_CHAT_BASEURL: "${E2E_CHAT_BASEURL:-http://127.0.0.1:8088/v1}"
+      E2E_REQUIRE_ENDPOINTS: "1"
+    volumes:
+      - ./test-fixtures:/fixtures:ro
+      - e2e-out:/out
+    tmpfs:
+      - /workspace:mode=1777
+    working_dir: /workspace
+    command: ["sh", "-c", "/app/preflight.sh && cp -r /fixtures/. /workspace/ && npm run test:e2e"]
+
+volumes:
+  e2e-out:

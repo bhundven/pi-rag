@@ -1,0 +1,20 @@
+# The client under test. The project supplies its own final stage; this is the
+# shape an e2e image needs, not a copy of the project's build.
+FROM docker.io/library/node:22-alpine
+
+RUN apk add --no-cache wget git
+
+WORKDIR /app
+
+# Copy only what the test run needs. The project replaces these two lines with
+# its real install (e.g. COPY package*.json ./ && npm ci).
+COPY package.json /app/package.json
+COPY src /app/src
+COPY test /app/test
+
+# A preflight that fails fast when an endpoint is unreachable, so a broken stack
+# reports as "endpoint down" rather than as a confusing assertion failure later.
+COPY test/e2e/preflight.sh /app/preflight.sh
+RUN chmod +x /app/preflight.sh
+
+CMD ["sh", "-c", "/app/preflight.sh && npm run test:e2e"]
