@@ -884,14 +884,28 @@ graph, so it only passes once `package.json` exists.
 
 ### Release pull requests and required checks
 
-**A release PR arrives with no checks, so it cannot satisfy a required status check.** GitHub does
-not run workflows for pull requests opened with `GITHUB_TOKEN`, to prevent recursion:
+**A release PR's checks arrive held for approval, so it starts `BLOCKED`.** GitHub throttles
+workflows triggered by `GITHUB_TOKEN` to prevent recursion:
 
 > When you use the repository's `GITHUB_TOKEN` to perform tasks, events triggered by the
 > `GITHUB_TOKEN` will not create a new workflow run.
 
-release-please uses that token by default, so its PR sits permanently `BLOCKED`. Three ways out, in
-order of how much they cost:
+In practice on this repository the runs *are* created, with `actor: github-actions[bot]` and
+conclusion **`action_required`** — created but not started, until a person approves them. Verified:
+after approving, `check` and CodeQL both passed on the release branch. So the symptom is a stalled
+release PR, not a missing check.
+
+Options, cheapest first:
+
+0. **Approve the held runs** — cheapest, and it is what actually happens. A `GITHUB_TOKEN` PR *does*
+   create workflow runs; they arrive with conclusion `action_required` and wait for a human:
+
+   ```bash
+   gh api -X POST repos/<owner>/<repo>/actions/runs/<run-id>/approve
+   ```
+
+   One call per workflow. Everything then runs normally, including the required `check`. This is the
+   right choice when a release is occasional; the PAT below removes the click.
 
 1. **A token that is not `GITHUB_TOKEN`** — create a **fine-grained** PAT, save it as the secret
    `RELEASE_PLEASE_TOKEN`, and the workflow passes it as `token:`. PRs it opens then trigger
