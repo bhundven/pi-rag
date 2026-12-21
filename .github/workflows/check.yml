@@ -55,7 +55,11 @@ jobs:
           curl -sSL "https://github.com/hadolint/hadolint/releases/download/v${HADOLINT_VERSION}/hadolint-linux-x86_64" \
             -o /tmp/hadolint && chmod +x /tmp/hadolint && sudo install /tmp/hadolint /usr/local/bin/hadolint
           go install "github.com/rhysd/actionlint/cmd/actionlint@v${ACTIONLINT_VERSION}"
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          # GITHUB_PATH only affects later steps, so add it here too and assert
+          # every tool resolves before the lint steps depend on it.
+          gobin="$(go env GOPATH)/bin"
+          export PATH="$PATH:$gobin"
+          echo "$gobin" >> "$GITHUB_PATH"
           pip install --quiet yamllint
           hadolint --version && actionlint --version && yamllint --version
 

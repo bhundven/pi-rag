@@ -789,7 +789,7 @@ The repo is live: `github.com/bhundven/pi-rag`, public, default branch `main`, p
 |---|---|
 | branch protection on `main` | **none** (API returns 404) |
 | wiki | enabled |
-| discussions | **disabled** |
+| discussions | **enabled** |
 | community standards | missing — no `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, issue/PR templates |
 | CodeQL / security | not configured |
 
