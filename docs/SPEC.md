@@ -489,6 +489,43 @@ argument against approaches that were never taken. A reader has the diff.
 **Every commit must be independently testable.** If a commit cannot pass the local gate below on its
 own, it is not ready. This is what makes bisect useful and keeps a PR reviewable commit by commit.
 
+### Branches and worktrees
+
+**Use a worktree per branch, not a checkout switch.**
+
+```bash
+git fetch origin
+git worktree add ../pi-rag-<topic> -b <type>/<topic> origin/main
+```
+
+Two reasons: a working tree that is never half-switched cannot lose an edit to a stash, and two
+agents can work on different branches at once without fighting over one directory. Remove a tree
+when its branch merges:
+
+```bash
+git worktree remove ../pi-rag-<topic>
+```
+
+**Always cut from `origin/main`, never from the previous branch.** PRs are squash-merged, so the
+branch's original commits are **not** ancestors of `main`. A branch cut from another branch replays
+those commits, and the next PR opens with several unrelated changes. `git fetch` first, every time.
+
+**Prune merged branches; squash merges need a different check.** `git branch --merged` does **not**
+work here, for the same reason: a squash-merged branch's commits were never in `main`. Compare the
+merged PR head names instead:
+
+```bash
+gh pr list --state merged --limit 500 --json headRefName --jq '.[].headRefName' \
+  | while read -r b; do git branch -D "$b" 2>/dev/null; done
+git fetch --prune
+```
+
+`-D`, not `-d`; `-d` refuses because git cannot prove the branch was merged.
+
+**This repository uses SHA-256**, so commit ids are **64 hex characters**. Anything matching a
+40-character id (scripts, regexes, older tooling) will silently miss. GitHub does resolve
+`/commit/<64-char-sha>` URLs.
+
 ### Test before push, verify in CI
 
 Two layers, same commands, so a local failure predicts a CI failure:
@@ -596,7 +633,7 @@ the budget is three.
 The e2e layer exists to **test truths and validate falsities**. That means it is also the
 experiment bench:
 
-- To claim a ranking change helps, **measure it and print the difference** (see §12). A change that
+- To claim a ranking change helps, **measure it and print the difference** (see §13). A change that
   gains four cases and loses a different four is not an improvement.
 - To claim a storage choice is right, **benchmark the alternatives** (see §9).
 - To claim a scheduler policy works, **run it under load and show the numbers**.
@@ -656,7 +693,77 @@ this tool has one machine and no daemon budget.
   pipeline, and it is not rejected here.
 - **Vector recall for quirks.** See §4.
 
-## 11. Build order
+## 11. Repository setup
+
+The repo is live: `github.com/bhundven/pi-rag`, public, default branch `main`, pushed.
+
+**Current state, checked:**
+
+| item | state |
+|---|---|
+| branch protection on `main` | **none** (API returns 404) |
+| wiki | enabled |
+| discussions | **disabled** |
+| community standards | missing — no `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, issue/PR templates |
+| CodeQL / security | not configured |
+
+### Branch protection on `main`
+
+Required:
+
+- **require a pull request** before merging; no direct pushes.
+- **require the `check` job to pass** — the same aggregate gate §8 defines. One required check, not
+  one per linter, so adding a linter does not require editing the branch rule.
+- **require branches be up to date** before merge (squash merges make stale branches cheap to
+  recreate).
+- **require linear history** — this repo squash-merges only.
+- **delete the head branch on merge** automatically, which is half the pruning problem solved.
+- do **not** require signed commits or reviewer approval yet: a single-maintainer repo would block
+  itself.
+
+`gh` commands are in the README once written; set them up early, because protection retrofitted
+after the first direct push has already failed once.
+
+### Security and quality
+
+- **CodeQL**, `.github/workflows/codeql.yml`, language `javascript-typescript`, query suite
+  `security-and-quality` — the same suite `scripts/codeql-local.sh` runs locally (§8). A local run
+  with a different suite reports clean on code CI rejects.
+- **dependency review** on pull requests (`actions/dependency-review-action`), failing on a new
+  dependency with a known vulnerability.
+- **Dependabot** for npm and GitHub Actions, grouped monthly to avoid PR noise.
+- **secret scanning** and **push protection**: enable in repository settings; free for public repos.
+
+### Community standards
+
+GitHub's community profile is the checklist; each item is also a file:
+
+- `LICENSE` — pick before publishing; a public repo without one is not open source.
+- `README.md` — present; keep the first paragraph to what the tool does.
+- `CONTRIBUTING.md` — dev setup, `npm run check`, commit/PR conventions (§8). Point at SPEC.md
+  rather than restating it.
+- `CODE_OF_CONDUCT.md` — adopt Contributor Covenant verbatim; do not write one.
+- `.github/ISSUE_TEMPLATE/` — bug and feature forms. Ask for the `npm run check` output and the
+  version.
+- `.github/PULL_REQUEST_TEMPLATE.md` — three prompts: what changed, why, how it was verified.
+- `SECURITY.md` — how to report a vulnerability privately; do not use a public issue.
+
+### Wiki and discussions
+
+- **Wiki**: keep enabled only if it is used. Otherwise it hosts stale hand-written docs that
+  contradict `docs/` — this project already keeps its real documentation in the repository, so the
+  wiki is optional.
+- **Discussions**: enable for questions and usage help, so issues stay for defects and proposals.
+  Add a short "Q&A" category and a "Show and tell" category; do not enable announcements for a
+  single-maintainer project.
+
+### Definition of ready
+
+Before the first feature commit is merged, these must exist: branch protection with the `check` job
+required, CodeQL running on `main`, a `LICENSE`, and a `CONTRIBUTING.md` that names the gate. The
+rest can follow.
+
+## 12. Build order
 
 Each step is independently testable and leaves the tool more useful than before.
 
@@ -678,7 +785,7 @@ Each step is independently testable and leaves the tool more useful than before.
 14. **Scheduling policy** (§6) — needs 6 and 9 to exist first
 15. `describe_image` — the only tool that leaves the machine, so the only one that asks
 
-## 12. Definition of done
+## 13. Definition of done
 
 - `search_semantic` returns useful results on a workspace the agent has never seen, and a miss is
   visible in the output (file, lines, score) rather than silent.
@@ -699,7 +806,7 @@ Each step is independently testable and leaves the tool more useful than before.
 - Nothing machine-specific appears in a default.
 - Commits follow Conventional Commits, small and blunt; PRs say what changed and why, briefly.
 
-## 13. Two traps worth stating explicitly
+## 14. Two traps worth stating explicitly
 
 - **The injected quirk block arrives as a user-role message *after* the prompt**, not before.
   Anything reading "the last user message" sees the block, not what the user typed. The pi harness

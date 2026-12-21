@@ -21,6 +21,9 @@ measurements and design belong in [`docs/SPEC.md`](docs/SPEC.md) — read that b
    the same change. If it cannot be measured here, record it as an open question.
 5. **Conventional Commits, small and blunt.** One concern per commit. PR text says what changed and
    why it matters — nothing else.
+6. **A worktree per branch, cut from `origin/main`** — never from another branch, because PRs are
+   squash-merged and the original commits are not ancestors. Prune merged branches with the merged
+   PR head list, not `git branch --merged` (it cannot see squash merges). See SPEC §8.
 
 ## Lint commands
 
