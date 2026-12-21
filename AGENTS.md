@@ -39,6 +39,16 @@ measurements and design belong in [`docs/SPEC.md`](docs/SPEC.md) — read that b
 
 `hadolint` and `yamllint` may not be installed locally; if missing, say so rather than skipping.
 
+## Releases
+
+A release PR is a proposal, not a to-do. **Merge it only when the changelog contains at least one
+`feat` or `fix`** — `docs`/`ci`/`chore`/`build`/`test`/`refactor` alone describe nothing a user can
+act on.
+
+**Never release to test the release pipeline.** Opening the PR already runs the full `check` suite;
+merge to ship, not to find out whether shipping works. Closing a release PR is safe — release-please
+recreates it as commits accumulate. See `docs/SPEC.md` §11.
+
 ## Waiting for CI
 
 **Never `sleep` and re-check.** Use a blocking command so the shell reports completion:

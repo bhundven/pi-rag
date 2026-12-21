@@ -965,6 +965,35 @@ Options, cheapest first:
 Do not solve this by removing `check` from the required list, and do not add a bypass rule for the
 bot: the version bump is the change most worth gating, since it publishes.
 
+### When to merge a release PR
+
+A release PR is a **proposal, not a to-do**. It appears after every push and sits until it is worth
+shipping.
+
+**Merge it when the changelog contains at least one `feat` or `fix`.** Those are the commits that
+change what the tool does. A changelog made only of `docs`, `ci`, `chore`, `build`, `test` or
+`refactor` describes nothing a user can act on, and a version number that moves without that is noise.
+
+**Never release to test the release pipeline.** That is what the release PR is for: it runs the full
+`check` suite before anything is published, so the pipeline is exercised by *opening* the PR, not by
+merging it. To go further, run the action with `--dry-run` locally. Publishing to find out whether
+publishing works puts a version in front of users for the maintainer's benefit.
+
+**Do not merge for the sake of a number going up.** Pre-1.0, versions are cheap to increment and
+therefore tempting. Each one is a tag, a release page and a version someone may pin. Accumulate
+until the changelog reads like a reason.
+
+**Closing a release PR is safe.** release-please recreates it from the accumulated commits on the next
+push, so closing is how you say "not yet" without losing anything.
+
+Practical check before merging:
+
+```bash
+gh pr view <n> --json body --jq '.body' | grep -E '^\* (feat|fix)'
+```
+
+Empty output means the release has no feature or fix in it.
+
 ### The first release is not 1.0.0
 
 release-please treats a manifest of `0.0.0` as "never released" and proposes **1.0.0** for the first
