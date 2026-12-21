@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.2.0 (2026-12-21)
+
+## What's Changed
+* docs: correct why the documentation went stale by @bhundven in https://github.com/bhundven/pi-rag/pull/8
+* fix(release): authenticate to GitHub Packages properly by @bhundven in https://github.com/bhundven/pi-rag/pull/9
+* fix(release): allow an existing tag to be rebuilt by @bhundven in https://github.com/bhundven/pi-rag/pull/10
+* fix(release): do not request provenance for GitHub Packages by @bhundven in https://github.com/bhundven/pi-rag/pull/11
+* docs: record that a partial write can stall a tool silently by @bhundven in https://github.com/bhundven/pi-rag/pull/13
+* docs: move project state from prose to the tracker by @bhundven in https://github.com/bhundven/pi-rag/pull/40
+* docs: point public docs at the issue tracker, not the private board by @bhundven in https://github.com/bhundven/pi-rag/pull/48
+* docs(e2e): one spike pattern, run in the container by @bhundven in https://github.com/bhundven/pi-rag/pull/49
+* docs(e2e): verify the podman path, and record that `--wait` differs by @bhundven in https://github.com/bhundven/pi-rag/pull/50
+* docs(agents): the blocking CI command is the notification by @bhundven in https://github.com/bhundven/pi-rag/pull/51
+* docs(pi-harness): record what the spike proved the harness can assert by @bhundven in https://github.com/bhundven/pi-rag/pull/52
+* feat(config): load, validate and report settings by @bhundven in https://github.com/bhundven/pi-rag/pull/53
+* docs(spec): size chunks from measured tokens, not a line count by @bhundven in https://github.com/bhundven/pi-rag/pull/54
+* docs(e2e): a spike that mounts a corpus needs podman on Docker Desktop by @bhundven in https://github.com/bhundven/pi-rag/pull/55
+* feat(chunk): a pure, deterministic character window by @bhundven in https://github.com/bhundven/pi-rag/pull/56
+* feat(embed): an OpenAI-compatible client that refuses a wrong dimension by @bhundven in https://github.com/bhundven/pi-rag/pull/57
+* docs(spec): a freshness check, not a watcher, and the numbers behind it by @bhundven in https://github.com/bhundven/pi-rag/pull/58
+* docs(spec): find_usages needs a parse, not a graph engine by @bhundven in https://github.com/bhundven/pi-rag/pull/59
+* docs(e2e): prove the model ran, not just that the numbers arrived by @bhundven in https://github.com/bhundven/pi-rag/pull/60
+* fix(deps): override katex past the prototype-pollution advisory by @bhundven in https://github.com/bhundven/pi-rag/pull/61
+* docs(agents): never git reset --hard by @bhundven in https://github.com/bhundven/pi-rag/pull/62
+* feat(bench): measure ranking quality and print the difference by @bhundven in https://github.com/bhundven/pi-rag/pull/63
+* ci(e2e): a glibc client image so the store candidates can be compared by @bhundven in https://github.com/bhundven/pi-rag/pull/64
+* ci(e2e): pin Fedora 45, and name the OS in every bench number by @bhundven in https://github.com/bhundven/pi-rag/pull/65
+* feat(bench): the store evaluation instrument and its numbers by @bhundven in https://github.com/bhundven/pi-rag/pull/66
+* docs(spec): the store decision, with the numbers that decided it by @bhundven in https://github.com/bhundven/pi-rag/pull/67
+* docs: state the gate as a criterion, not as a status by @bhundven in https://github.com/bhundven/pi-rag/pull/69
+* docs(agents): work named in a comment gets a ticket in the same pass by @bhundven in https://github.com/bhundven/pi-rag/pull/70
+* docs(agents): status is for leaves, an epic has none by @bhundven in https://github.com/bhundven/pi-rag/pull/71
+* bench: fifty queries, floors from the flip quantum, corpus scope in one place by @bhundven in https://github.com/bhundven/pi-rag/pull/72
+* bench: regenerate the baseline after staging, and say so by @bhundven in https://github.com/bhundven/pi-rag/pull/73
+* bench: the instrument is not the corpus, and an untracked file is invisible by @bhundven in https://github.com/bhundven/pi-rag/pull/74
+* feat(corpus): text-only scope by decision, and tests indexed but ranked by @bhundven in https://github.com/bhundven/pi-rag/pull/75
+* bench: a labelled tree-sitter set, and the floors measured from it by @bhundven in https://github.com/bhundven/pi-rag/pull/77
+* docs: name the runtime with the number by @bhundven in https://github.com/bhundven/pi-rag/pull/78
+* bench: measure the boundary cut, and keep the character window by @bhundven in https://github.com/bhundven/pi-rag/pull/79
+
+
+**Full Changelog**: https://github.com/bhundven/pi-rag/compare/v0.1.1...v0.2.0
+
 ## 0.1.1 (2026-12-21)
 
 ## What's Changed
