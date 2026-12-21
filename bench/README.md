@@ -75,6 +75,12 @@ npm run bench:retrieval -- --update-baseline
 Every edit to a tracked text file changes the corpus, which means a stale baseline is the normal
 state, not a fault. That is why the mismatch is reported rather than silently diffed.
 
+**Regenerate after staging, not before.** The corpus is built from `git ls-files`, which reads the
+index, so a file that exists but is untracked is invisible to the bench. Regenerating while your own
+new files are still untracked produces a baseline that describes a tree without them — it commits
+cleanly and then reports `INPUTS CHANGED` for the very commit that added it. Stage first, then
+regenerate, then commit.
+
 ## A second corpus
 
 `BENCH_CORPUS` names the repository to index and `BENCH_GOLDEN` names its set, so a corpus with real
