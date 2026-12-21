@@ -1,0 +1,436 @@
+/**
+ * `bench:retrieval` — measure ranking quality and print the difference.
+ *
+ * Two rules from `docs/SPEC.md` shape this:
+ *
+ * - §13: it prints a **difference**, not a score, and **names the cases that
+ *   moved**. A change that gains four queries and loses a different four is not
+ *   an improvement, and three averages that disagree cannot say so.
+ * - §14: recall@5 saturates on a small corpus, so recall@3 and MRR are reported
+ *   with it — recall@5 can only detect regressions here.
+ *
+ * It also reports what produced the number: the model from `/props`, and the GPU
+ * load sampled during the run (`test/e2e/README.md` step 4). A bench that reports
+ * recall at 0% GPU did not measure the model.
+ *
+ * Exit codes: **0** measured and above the floors, **1** measured and below a
+ * floor, **2** could not measure at all. The last must not be mistaken for a
+ * regression.
+ *
+ * Usage (builds first, so it measures `dist/`):
+ *   npm run bench:retrieval -- [--update-baseline]
+ *
+ * Environment: PI_RAG_EMBED_BASE_URL, PI_RAG_EMBED_MODEL, PI_RAG_EMBED_API_KEY,
+ * PI_RAG_EMBED_DIMENSION, PI_RAG_CHUNK_MAX_CHARS, PI_RAG_CHUNK_OVERLAP_CHARS —
+ * the same settings the client reads.
+ */
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+// The built package, not the sources: Node's type stripping does not rewrite the
+// `.js` specifiers our sources use, and a bench should measure what ships.
+import { resolveConfig } from "../dist/config/index.js";
+import { chunk, chunkOptionsFrom } from "../dist/chunk/index.js";
+import { EmbeddingsError, embeddingsClientFrom } from "../dist/embed/index.js";
+
+interface GoldenQuery {
+  id: string;
+  query: string;
+  /** Files that answer the query. Any of them counts as a hit. */
+  expect: string[];
+}
+
+interface GoldenSet {
+  version: number;
+  corpus: string;
+  /** Fail the run when a metric lands below its floor. */
+  thresholds: Record<string, number>;
+  queries: GoldenQuery[];
+}
+
+interface Metrics {
+  "recall@3": number;
+  "recall@5": number;
+  mrr: number;
+}
+
+type MetricName = keyof Metrics;
+const METRICS: readonly MetricName[] = ["recall@3", "recall@5", "mrr"];
+
+interface BaselineEntry {
+  rr: number;
+  recall3: boolean;
+  recall5: boolean;
+}
+
+interface Baseline {
+  profile: string;
+  model: string;
+  metrics: Metrics;
+  /** Per query, so a regression can be named rather than averaged away. */
+  perQuery?: Record<string, BaselineEntry>;
+}
+
+const TEXT_FILE = /\.(ts|tsx|mts|cts|js|mjs|cjs|md|json|ya?ml|sh|py|c|h)$/u;
+const K_MAX = 5;
+
+const args = new Set(process.argv.slice(2));
+const updateBaseline = args.has("--update-baseline");
+const corpusRoot = process.env["BENCH_CORPUS"] ?? process.cwd();
+const goldenPath = process.env["BENCH_GOLDEN"] ?? join(corpusRoot, "bench/golden/pi-rag.json");
+const baselinePath = process.env["BENCH_BASELINE"] ?? join(corpusRoot, "bench/baseline.json");
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+/** A committed file, so a malformed one is named rather than half-read. */
+function fail(message: string): never {
+  throw new Error(message);
+}
+
+function readGolden(path: string): GoldenSet {
+  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+  if (!isRecord(parsed)) fail(`${path}: not a JSON object`);
+  const queries = parsed["queries"];
+  if (!Array.isArray(queries)) fail(`${path}: "queries" is not an array`);
+  const cleanQueries: GoldenQuery[] = queries.map((entry, index) => {
+    if (!isRecord(entry)) fail(`${path}: queries[${index}] is not an object`);
+    const id = entry["id"];
+    const query = entry["query"];
+    const expect = entry["expect"];
+    if (typeof id !== "string" || typeof query !== "string" || !isStringArray(expect)) {
+      fail(`${path}: queries[${index}] needs string "id", "query" and "expect"`);
+    }
+    return { id, query, expect };
+  });
+
+  const thresholdsRaw = parsed["thresholds"];
+  const thresholds: Record<string, number> = {};
+  if (isRecord(thresholdsRaw)) {
+    for (const [name, floor] of Object.entries(thresholdsRaw)) {
+      if (isFiniteNumber(floor)) thresholds[name] = floor;
+    }
+  }
+
+  const corpus = parsed["corpus"];
+  const version = parsed["version"];
+  return {
+    version: isFiniteNumber(version) ? version : 1,
+    corpus: typeof corpus === "string" ? corpus : "unknown",
+    thresholds,
+    queries: cleanQueries,
+  };
+}
+
+function readBaseline(path: string): Baseline | undefined {
+  if (!existsSync(path)) return undefined;
+  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+  if (!isRecord(parsed)) fail(`${path}: not a JSON object`);
+
+  const metricsRaw = parsed["metrics"];
+  if (!isRecord(metricsRaw)) fail(`${path}: no "metrics" object`);
+  const metrics: Metrics = {
+    "recall@3": isFiniteNumber(metricsRaw["recall@3"]) ? metricsRaw["recall@3"] : 0,
+    "recall@5": isFiniteNumber(metricsRaw["recall@5"]) ? metricsRaw["recall@5"] : 0,
+    mrr: isFiniteNumber(metricsRaw["mrr"]) ? metricsRaw["mrr"] : 0,
+  };
+
+  const perQueryRaw = parsed["perQuery"];
+  const perQuery: Record<string, BaselineEntry> = {};
+  if (isRecord(perQueryRaw)) {
+    for (const [id, entry] of Object.entries(perQueryRaw)) {
+      if (!isRecord(entry)) continue;
+      const rr = entry["rr"];
+      if (!isFiniteNumber(rr)) continue;
+      perQuery[id] = {
+        rr,
+        recall3: entry["recall3"] === true,
+        recall5: entry["recall5"] === true,
+      };
+    }
+  }
+
+  const model = parsed["model"];
+  const profile = parsed["profile"];
+  return {
+    profile: typeof profile === "string" ? profile : "unspecified",
+    model: typeof model === "string" ? model : "unknown",
+    metrics,
+    ...(isRecord(perQueryRaw) ? { perQuery } : {}),
+  };
+}
+
+/** The process environment without an assertion. */
+function environment(): Record<string, string | undefined> {
+  const copy: Record<string, string | undefined> = {};
+  for (const [name, value] of Object.entries(process.env)) copy[name] = value;
+  return copy;
+}
+
+function cosine(a: readonly number[], b: readonly number[]): number {
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let index = 0; index < a.length; index += 1) {
+    const left = a[index] ?? 0;
+    const right = b[index] ?? 0;
+    dot += left * right;
+    normA += left * left;
+    normB += right * right;
+  }
+  return normA === 0 || normB === 0 ? 0 : dot / Math.sqrt(normA * normB);
+}
+
+/**
+ * Every tracked text file, chunked with the configured window. `.gitignore`
+ * decides the corpus; the window comes from config, so changing a setting moves
+ * these numbers rather than being invisible to them.
+ */
+function buildCorpus(options: { maxChars: number; overlapChars: number }): { path: string; text: string }[] {
+  const listed = execFileSync("git", ["-C", corpusRoot, "ls-files"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const pieces: { path: string; text: string }[] = [];
+  for (const path of listed.split("\n").filter((entry) => TEXT_FILE.test(entry))) {
+    let content: string;
+    try {
+      content = readFileSync(join(corpusRoot, path), "utf8");
+    } catch {
+      continue;
+    }
+    for (const piece of chunk(path, content, options)) pieces.push({ path, text: piece.text });
+  }
+  return pieces;
+}
+
+function rankFor(queryVector: readonly number[], corpus: readonly { path: string; vector: readonly number[] }[]) {
+  return corpus
+    .map((entry) => ({ path: entry.path, score: cosine(queryVector, entry.vector) }))
+    .toSorted((left, right) => right.score - left.score);
+}
+
+/** recall@k = does any chunk of an expected file appear in the top k. */
+function recalled(ranked: readonly { path: string }[], expected: readonly string[], k: number): boolean {
+  const top = new Set(ranked.slice(0, k).map((entry) => entry.path));
+  return expected.some((path) => top.has(path));
+}
+
+function reciprocalRank(ranked: readonly { path: string }[], expected: readonly string[]): number {
+  const wanted = new Set(expected);
+  const position = ranked.findIndex((entry) => wanted.has(entry.path));
+  return position === -1 ? 0 : 1 / (position + 1);
+}
+
+function metricsFor(perQuery: readonly { recall3: boolean; recall5: boolean; rr: number }[]): Metrics {
+  const count = perQuery.length || 1;
+  const mean = (pick: (entry: { recall3: boolean; recall5: boolean; rr: number }) => number): number =>
+    perQuery.reduce((sum, entry) => sum + pick(entry), 0) / count;
+  return {
+    "recall@3": Number(mean((entry) => (entry.recall3 ? 1 : 0)).toFixed(4)),
+    "recall@5": Number(mean((entry) => (entry.recall5 ? 1 : 0)).toFixed(4)),
+    mrr: Number(mean((entry) => entry.rr).toFixed(4)),
+  };
+}
+
+interface ServerIdentity {
+  line: string;
+  model: string;
+}
+
+/** The model and context the endpoint reports — a different model is a different claim. */
+async function serverIdentity(): Promise<ServerIdentity> {
+  const baseUrl = process.env["PI_RAG_EMBED_BASE_URL"] ?? "";
+  if (baseUrl === "") return { line: "model: unknown (no endpoint configured)", model: "unknown" };
+  const root = baseUrl.replace(/\/v1\/?$/u, "");
+  try {
+    const response = await fetch(`${root}/props`);
+    if (!response.ok) return { line: `model: unknown (${root}/props returned ${response.status})`, model: "unknown" };
+    const props: unknown = await response.json();
+    if (!isRecord(props)) return { line: "model: unknown (props is not an object)", model: "unknown" };
+    const modelPath = props["model_path"];
+    const settings = props["default_generation_settings"];
+    const name = typeof modelPath === "string" ? (modelPath.split("/").pop() ?? "unknown") : "unknown";
+    const context = isRecord(settings) && isFiniteNumber(settings["n_ctx"]) ? `n_ctx ${settings["n_ctx"]}` : "n_ctx ?";
+    return { line: `model: ${name} (${context})`, model: name };
+  } catch (error) {
+    return { line: `model: unknown (${error instanceof Error ? error.message : String(error)})`, model: "unknown" };
+  }
+}
+
+/** GPU busy percent, sampled while the run works. An absent path means "not visible here". */
+function startGpuSampler(): { stop: () => string } {
+  const samples: number[] = [];
+  let target: string | undefined;
+  const timer = setInterval(() => {
+    if (target === undefined) {
+      try {
+        const found = execFileSync("sh", ["-c", "ls -d /sys/class/drm/card*/device/gpu_busy_percent 2>/dev/null | head -1"], {
+          encoding: "utf8",
+        }).trim();
+        target = found;
+      } catch {
+        target = "";
+      }
+    }
+    if (target === "" || target === undefined) return;
+    try {
+      samples.push(Number(readFileSync(target, "utf8").trim()));
+    } catch {
+      // A card that stops reporting is not a bench failure.
+    }
+  }, 200);
+  return {
+    stop: () => {
+      clearInterval(timer);
+      if (samples.length === 0) return "gpu: not visible in this environment";
+      const mean = Math.round(samples.reduce((sum, value) => sum + value, 0) / samples.length);
+      return `gpu: mean ${mean}%, max ${Math.max(...samples)}%, ${samples.length} samples`;
+    },
+  };
+}
+
+async function main(): Promise<number> {
+  const golden = readGolden(goldenPath);
+  const config = resolveConfig({ env: environment() });
+  const client = embeddingsClientFrom(config);
+
+  const sampler = startGpuSampler();
+  const started = Date.now();
+  const identity = await serverIdentity();
+  const corpus = buildCorpus(chunkOptionsFrom(config));
+  process.stderr.write(`corpus: ${corpus.length} chunks from \`${golden.corpus}\`\n`);
+
+  let corpusVectors: readonly (readonly number[])[];
+  let queryVectors: readonly (readonly number[])[];
+  try {
+    corpusVectors = (await client.embed(corpus.map((entry) => entry.text), "document")).vectors;
+    queryVectors = (await client.embed(golden.queries.map((entry) => entry.query), "query")).vectors;
+  } catch (error) {
+    sampler.stop();
+    if (error instanceof EmbeddingsError) {
+      process.stderr.write(`bench: ${error.message}\n  ${error.hint}\n`);
+      return 2;
+    }
+    throw error;
+  }
+  const gpu = sampler.stop();
+  const elapsed = Number(((Date.now() - started) / 1000).toFixed(1));
+
+  const indexed = corpus.map((entry, index) => ({ path: entry.path, vector: corpusVectors[index] ?? [] }));
+  const perQuery = golden.queries.map((entry, index) => {
+    const ranked = rankFor(queryVectors[index] ?? [], indexed);
+    return {
+      id: entry.id,
+      query: entry.query,
+      expect: entry.expect,
+      ranked,
+      recall3: recalled(ranked, entry.expect, 3),
+      recall5: recalled(ranked, entry.expect, K_MAX),
+      rr: reciprocalRank(ranked, entry.expect),
+    };
+  });
+  const metrics = metricsFor(perQuery);
+
+  process.stdout.write(`\n${identity.line}\n${gpu}\nchunks ${corpus.length}, queries ${golden.queries.length}, ${elapsed}s\n\n`);
+
+  const baseline = readBaseline(baselinePath);
+  if (baseline === undefined) {
+    process.stdout.write("baseline: none yet — this run is the baseline\n");
+  } else {
+    process.stdout.write(
+      baseline.model === identity.model
+        ? `baseline: ${baseline.profile}, ${baseline.model}\n`
+        : `baseline: WARNING produced by ${baseline.model}, this run by ${identity.model} — the delta compares two models\n`,
+    );
+    for (const name of METRICS) {
+      const before = baseline.metrics[name];
+      const after = metrics[name];
+      const delta = after - before;
+      process.stdout.write(
+        `  ${name.padEnd(9)} ${before.toFixed(3)} -> ${after.toFixed(3)} (${delta > 0 ? "+" : ""}${delta.toFixed(3)})\n`,
+      );
+    }
+
+    // Named, not averaged: a change that gains four and loses a different four is
+    // not an improvement, and a mean cannot say so.
+    const recorded = baseline.perQuery;
+    if (recorded === undefined) {
+      process.stdout.write("  baseline has no per-query detail (older format) — regenerate it to name cases\n");
+    }
+    const worse: string[] = [];
+    const better: string[] = [];
+    const fellOut: string[] = [];
+    for (const entry of perQuery) {
+      const before = recorded?.[entry.id];
+      if (before === undefined) continue;
+      if (before.recall5 && !entry.recall5) fellOut.push(entry.id);
+      // Compared at the precision the baseline stores, or an unchanged run reports
+      // a rank change of 0.000: the stored value is rounded and the live one is not.
+      const now = Number(entry.rr.toFixed(4));
+      if (now < before.rr) worse.push(`${entry.id} ${before.rr.toFixed(3)} -> ${now.toFixed(3)}`);
+      if (now > before.rr) better.push(`${entry.id} ${before.rr.toFixed(3)} -> ${now.toFixed(3)}`);
+    }
+    if (fellOut.length > 0) process.stdout.write(`  fell out of the top ${K_MAX}: ${fellOut.join(", ")}\n`);
+    if (worse.length > 0) process.stdout.write(`  ranked lower: ${worse.join("; ")}\n`);
+    if (better.length > 0) process.stdout.write(`  ranked higher: ${better.join("; ")}\n`);
+    if (worse.length === 0 && better.length === 0 && fellOut.length === 0) {
+      process.stdout.write("  no query changed rank\n");
+    }
+  }
+
+  process.stdout.write("\nper query:\n");
+  for (const entry of perQuery) {
+    const mark = entry.recall5 ? (entry.recall3 ? "ok  " : "r5  ") : "MISS";
+    const top = entry.ranked[0];
+    process.stdout.write(
+      `  ${mark} ${entry.id.padEnd(24)} rr=${entry.rr.toFixed(2)}  top=${(top?.path ?? "-").padEnd(28)} "${entry.query}"\n`,
+    );
+  }
+
+  const floors = METRICS.map((name) => ({ name, floor: golden.thresholds[name] })).filter(
+    (entry): entry is { name: MetricName; floor: number } => entry.floor !== undefined,
+  );
+  const failed = floors.filter(({ name, floor }) => metrics[name] < floor);
+  if (failed.length > 0) {
+    process.stdout.write("\nthresholds:\n");
+    for (const { name, floor } of failed) process.stdout.write(`  FAIL ${name} ${metrics[name].toFixed(3)} < ${floor}\n`);
+  } else if (floors.length > 0) {
+    process.stdout.write(`\nthresholds: all met (${floors.map((entry) => entry.name).join(", ")})\n`);
+  } else {
+    process.stdout.write("\nthresholds: none declared — this run cannot fail on quality\n");
+  }
+
+  if (updateBaseline) {
+    const perQueryRecord: Record<string, BaselineEntry> = {};
+    for (const entry of perQuery) {
+      perQueryRecord[entry.id] = { rr: Number(entry.rr.toFixed(4)), recall3: entry.recall3, recall5: entry.recall5 };
+    }
+    const record: Baseline = {
+      profile: process.env["BENCH_PROFILE"] ?? "unspecified",
+      model: identity.model,
+      metrics,
+      perQuery: perQueryRecord,
+    };
+    writeFileSync(baselinePath, `${JSON.stringify(record, null, 2)}\n`);
+    process.stdout.write(`baseline written: ${baselinePath}\n`);
+  }
+
+  return failed.length > 0 ? 1 : 0;
+}
+
+try {
+  process.exit(await main());
+} catch (error) {
+  // Exit 2 means the run could not answer at all, which must not be mistaken for
+  // a regression: exit 1 is the gate saying the numbers are below the floor.
+  process.stderr.write(`bench: could not complete: ${error instanceof Error ? error.message : String(error)}\n`);
+  process.exit(2);
+}
