@@ -1016,8 +1016,18 @@ tar xzf pi-rag-0.2.0.tgz
 ```
 
 **Tags are `v<version>`.** `include-component-in-tag: false` is required for that; without it a
-manifest release prefixes the component (`pi-rag-v0.1.0`, which is what the first release got before
-the setting existed).
+manifest release prefixes the component, which is what the first release got (`pi-rag-v0.1.0`).
+
+**Changing the tag format after a release breaks the chain.** release-please resolves the *previous*
+tag to compute a bump and to generate notes; with the setting flipped it looks for `v0.1.0`, does not
+find it, and fails with `Invalid previous_tag parameter`. The failure is not cosmetic: the run aborts
+*before* it rebuilds its PR branch, so the open release PR keeps a `package.json` from before the
+change and shows as `DIRTY` against `main`. A merge conflict in a release PR is usually a stale
+branch, not a real disagreement.
+
+Fix by making the expected tag exist — create `v<version>` at the release commit and delete the
+prefixed release and tag — then re-run. Set the tag format **before** the first release, and this
+never arises.
 
 **The tarball is verified, not assumed.** `npm run package:verify` reads
 `npm pack --dry-run --json` and fails when the entry file is absent or a source, test or script file
