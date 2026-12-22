@@ -1484,9 +1484,21 @@ so a local `release-please release-pr --dry-run` is representative.
 `test` and `refactor` are changes to the repository like any other. The changelog is the record of
 **what changed**, not a filter for what a user can act on, so a docs-only release is a correct release.
 
-**The version level is not a choice.** release-please computes it: breaking → major (minor pre-1.0),
-`feat` → minor, everything else → patch. A `docs` push can therefore only ever produce `x.y.Z`, never
-`x.Y.0`, and nothing needs deciding when the PR opens.
+**The version level is not a choice — it is computed from the commit types.** Pre-1.0, with
+`bump-minor-pre-major: true` and `bump-patch-for-minor-pre-major: false`:
+
+| commit | bump | why |
+|---|---|---|
+| a breaking change (`!`, `BREAKING CHANGE`) | **minor** | `bump-minor-pre-major` — major is reserved for 1.0.0 |
+| `feat` | **minor** | a capability a caller can use |
+| `fix` | patch | a fix never moves the minor, pre-1.0 or after |
+| `docs`, `ci`, `chore`, `build`, `test`, `refactor` | patch | the strategy's fall-through |
+
+So a `docs` or `ci` push produces `x.y.Z` and a `fix` likewise; only a `feat` or a breaking change moves
+the minor. Nothing needs deciding when the PR opens, and "is this worth a minor?" is answered by the
+commit type before the PR exists. `src/versioning-strategies/default.ts:87-107` (17.12.0) is the whole
+rule; a `Release-As` footer is the one thing that overrides it, and that is how the first release was
+made (§ "The first release is not 1.0.0").
 
 **This is deliberately not one release per feature.** A document can become an artifact with a version
 of its own — a generated wiki page is the case this is written for — and the version that carried a
