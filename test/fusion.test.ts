@@ -28,6 +28,7 @@ function hit(
     startLine: start / 10 + 1,
     endLine: end / 10 + 1,
     score,
+    declares: false,
   };
 }
 
@@ -47,6 +48,7 @@ function fused(
     endLine: 1,
     score,
     matches: [{ leg: "vector", rank: 1, score: 0.9 }],
+    declares: false,
   };
 }
 
@@ -175,6 +177,45 @@ describe("adjacent merge", () => {
       "keyword",
       "vector",
     ]);
+  });
+});
+
+describe("the declaration boost", () => {
+  it("is off by default, so nothing is nudged without a measurement", () => {
+    const legs = [
+      {
+        leg: "vector" as const,
+        hits: [
+          { ...hit("a.ts", 0, 9, 0.9), declares: false },
+          { ...hit("b.ts", 0, 9, 0.8), declares: true },
+        ],
+      },
+    ];
+    const plain = fuse(legs, { k: 2 });
+    expect(plain.map((entry) => entry.path)).toEqual(["a.ts", "b.ts"]);
+  });
+
+  it("lifts a declaration chunk over its neighbours when a weight is given", () => {
+    const legs = [
+      {
+        leg: "vector" as const,
+        hits: [
+          { ...hit("a.ts", 0, 9, 0.9), declares: false },
+          { ...hit("b.ts", 0, 9, 0.8), declares: true },
+        ],
+      },
+    ];
+    const boosted = fuse(legs, { k: 2, declarationBoost: 1 });
+    expect(boosted.map((entry) => entry.path)).toEqual(["b.ts", "a.ts"]);
+    // The multiplier is on the fused score, so the boosted result is still comparable to the unboosted one
+    // within a run — and the flag that produced it travels with the result.
+    expect(boosted[0]?.declares).toBe(true);
+  });
+
+  it("keeps the declaration flag through a merge if either side had it", () => {
+    const left = { ...fused("src/a.ts", 0, 99, 0.9), declares: false };
+    const right = { ...fused("src/a.ts", 150, 249, 0.4), declares: true };
+    expect(mergeAdjacent([left, right], 200)[0]?.declares).toBe(true);
   });
 });
 

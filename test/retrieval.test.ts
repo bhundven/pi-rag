@@ -31,6 +31,7 @@ const DEFAULT_RANKING = {
   rankTests: true,
   perFileCap: DEFAULT_PER_FILE_CAP,
   mergeGapChars: DEFAULT_MERGE_GAP,
+  declarationBoost: 0,
 };
 const QUERY_VECTOR = [1, 0];
 
@@ -103,6 +104,7 @@ function seed(
       startLine: 1,
       endLine: 1,
       text: `chunk ${index}`,
+      declares: false,
       vector: atAngle(index),
     });
   }
@@ -196,6 +198,7 @@ describe("scoped retrieval", () => {
           startLine: 1,
           endLine: 1,
           text: `guide ${index}`,
+          declares: false,
           vector: atAngle(index),
         })),
       );

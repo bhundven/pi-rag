@@ -29,6 +29,8 @@ import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { SQLOutputValue } from "node:sqlite";
 
+import { looksLikeDeclaration } from "../search/declaration.js";
+
 import type {
   ChunkRecord,
   SearchHit,
@@ -96,7 +98,7 @@ function vectorBytes(vector: readonly number[], dimension: number): Uint8Array {
 }
 
 /** Bumped when the schema changes in a way an older file cannot be read with. */
-const SCHEMA_VERSION = "2";
+const SCHEMA_VERSION = "3";
 
 export async function openSqliteVecStore(
   path: string,
@@ -147,7 +149,8 @@ export async function openSqliteVecStore(
       end INTEGER NOT NULL,
       start_line INTEGER NOT NULL,
       end_line INTEGER NOT NULL,
-      text TEXT NOT NULL
+      text TEXT NOT NULL,
+      declares INTEGER NOT NULL DEFAULT 0
     );
     CREATE INDEX IF NOT EXISTS chunks_by_path ON chunks(path);
     CREATE VIRTUAL TABLE IF NOT EXISTS vec USING vec0(embedding float[${dimension}]);
@@ -207,7 +210,7 @@ export async function openSqliteVecStore(
 
   const selectId = db.prepare("SELECT id FROM chunks WHERE key = ?");
   const insertChunk = db.prepare(
-    "INSERT INTO chunks (key, path, start, end, start_line, end_line, text) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO chunks (key, path, start, end, start_line, end_line, text, declares) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
   );
   const deleteChunk = db.prepare("DELETE FROM chunks WHERE id = ?");
   const insertVector = db.prepare(
@@ -222,13 +225,15 @@ export async function openSqliteVecStore(
   const countRows = db.prepare("SELECT COUNT(*) AS n FROM chunks");
   const vectorKnn = db.prepare(
     `SELECT c.key AS key, c.path AS path, c.start AS start, c.end AS end,
-            c.start_line AS start_line, c.end_line AS end_line, v.distance AS distance
+            c.start_line AS start_line, c.end_line AS end_line, c.declares AS declares,
+            v.distance AS distance
        FROM vec v JOIN chunks c ON c.id = v.rowid
       WHERE v.embedding MATCH ? AND k = ? ORDER BY v.distance`,
   );
   const keywordRank = db.prepare(
     `SELECT c.key AS key, c.path AS path, c.start AS start, c.end AS end,
-            c.start_line AS start_line, c.end_line AS end_line, bm25(fts) AS rank
+            c.start_line AS start_line, c.end_line AS end_line, c.declares AS declares,
+            bm25(fts) AS rank
        FROM fts JOIN chunks c ON c.id = fts.rowid
       WHERE fts MATCH ? ORDER BY rank LIMIT ?`,
   );
@@ -244,6 +249,7 @@ export async function openSqliteVecStore(
     startLine: numberField(row, "start_line"),
     endLine: numberField(row, "end_line"),
     score,
+    declares: numberField(row, "declares") !== 0,
   });
 
   /**
@@ -303,6 +309,28 @@ export async function openSqliteVecStore(
     }
   };
 
+  // A store from schema 2 has no `declares` column. Adding it is cheap and the backfill reads the text the
+  // store already holds, so an upgrade costs one pass and no embedding — the same argument #24 makes for
+  // the keyword index, applied to a ranking fact.
+  const columns = db.prepare("PRAGMA table_info(chunks)").all();
+  if (!columns.some((column) => stringField(column, "name") === "declares")) {
+    db.exec(
+      "ALTER TABLE chunks ADD COLUMN declares INTEGER NOT NULL DEFAULT 0",
+    );
+    const rows = db.prepare("SELECT id, text FROM chunks").all();
+    const setDeclares = db.prepare(
+      "UPDATE chunks SET declares = ? WHERE id = ?",
+    );
+    transaction(() => {
+      for (const row of rows) {
+        setDeclares.run(
+          looksLikeDeclaration(stringField(row, "text")) ? 1 : 0,
+          numberField(row, "id"),
+        );
+      }
+    });
+  }
+
   // Verified once, here: an index that needs a repair must not answer a search in the meantime, and the
   // verdict belongs to the open, so a caller can report "the keyword index was rebuilt" exactly once.
   const health = checkKeywords();
@@ -325,6 +353,7 @@ export async function openSqliteVecStore(
             record.startLine,
             record.endLine,
             record.text,
+            record.declares ? 1 : 0,
           );
           const rowid = BigInt(inserted.lastInsertRowid);
           insertVector.run(rowid, bytes);

@@ -44,6 +44,12 @@ export interface ChunkRecord {
   /** 1-based line of the last character. */
   readonly endLine: number;
   readonly text: string;
+  /**
+   * Whether the chunk opens a declaration, decided at index time by `search/declaration.ts` (#25). It is
+   * stored rather than derived at search time because a result carries no text, and reading files back on
+   * the interactive path is the cost the store exists to avoid.
+   */
+  readonly declares: boolean;
   /** Embedding of `text`; its length must be the store's dimension. */
   readonly vector: readonly number[];
 }
@@ -60,6 +66,8 @@ export interface SearchHit {
   readonly endLine: number;
   /** Cosine similarity for a vector search, `-bm25` for a keyword search. Bigger is better in both. */
   readonly score: number;
+  /** Recorded at index time: the chunk opens a declaration. Used by the declaration boost (#25). */
+  readonly declares: boolean;
 }
 
 export interface StoreOptions {

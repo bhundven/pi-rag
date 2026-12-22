@@ -172,6 +172,15 @@ export const KEYS: readonly KeySpec[] = [
       "at most this many chunks of one file in a result; 0 means no cap (§25's measurement sets the default)",
   },
   {
+    path: "search.declarationBoost",
+    type: "integer",
+    fallback: 0,
+    minimum: 0,
+    env: "PI_RAG_SEARCH_DECLARATION_BOOST",
+    summary:
+      "percent added to a chunk's fused score when it opens a declaration; 0 disables it, and the default is what #25's golden-set run measured",
+  },
+  {
     path: "search.mergeAdjacentChars",
     type: "integer",
     fallback: 200,

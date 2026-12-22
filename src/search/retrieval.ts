@@ -116,6 +116,7 @@ const DEFAULT_RANKING: SearchOptions = {
   rankTests: true,
   perFileCap: DEFAULT_PER_FILE_CAP,
   mergeGapChars: DEFAULT_MERGE_GAP,
+  declarationBoost: 0,
 };
 
 /** A scope with its hints resolved to the forms matching compares. */
@@ -324,6 +325,7 @@ export async function retrieve(options: RetrievalOptions): Promise<Retrieval> {
       k,
       perFileCap: ranking.perFileCap,
       mergeGap: ranking.mergeGapChars,
+      declarationBoost: ranking.declarationBoost / 100,
     });
     // The ladder stops when the fusion has produced enough, or when both legs have been read to the
     // end: `fuse` can return fewer than `k` from more than `k` candidates (the cap and the merge remove

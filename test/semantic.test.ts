@@ -161,6 +161,7 @@ async function seed(
       startLine: 1,
       endLine: 2,
       text: `contents of ${path}`,
+      declares: false,
       vector: [Math.cos(angle), Math.sin(angle)],
     };
   });

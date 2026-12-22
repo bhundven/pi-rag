@@ -299,14 +299,23 @@ the most expensive way to be wrong.
 **Fusion is over ranks, and it paid (#25).** Reciprocal rank fusion with rank constant 60, a per-file
 cap of 3 (`search.perFileCap`) and an adjacent merge at 200 characters (`search.mergeAdjacentChars`).
 Measured on the golden set against the vector-only ranking it replaced, same corpus and same vectors:
-recall@3 **0.820 → 0.860** (three queries in, one out), recall@5 **0.860 → 0.880**, MRR
-**0.647 → 0.734**.
-The table, the model and the GPU load are in [`bench/README.md`](../bench/README.md); the run is
+recall@5 and MRR both rise, recall@3 is neutral to within a query or two. **The numbers and the corpus
+digest they belong to are in [`bench/README.md`](../bench/README.md), not here** — every source file
+changes chunk boundaries, so a table in this file would be stale by the next commit. The run is
 `npm run bench:retrieval -- --compare-legs`. The cap and the merge are settings rather than constants
 because a corpus where one file crowds the results should measure its own number, the same argument
 `search.rankTests` rests on.
 
-The declaration boost and the reranker are **not** in this change. Both are ranking changes that must
+**The declaration boost is measured and off (#25).** `search.declarationBoost` multiplies a declaration
+chunk's fused score; at +100% — a large reordering, since fused scores are `1/(60+rank)` sums — it moved
+**no query** on this corpus. The default is therefore **0**, and the figure previously quoted here
+(+0.067 recall@5, +0.083 MRR) did not reproduce; the table and its digest are in
+[`bench/README.md`](../bench/README.md).
+The mechanism stays because it is a knob a corpus can measure, and because tree-sitter (#28) will replace
+its shallow "line starts with a declaration keyword" test with a real one; the same run decides again.
+Table in [`bench/README.md`](../bench/README.md).
+
+The reranker is **not** in this change. Both are ranking changes that must
 justify themselves the same way, and both are still open in #25.
 
 **Result richness: extend the breakdown, do not rebuild it.** Verified in source: `RetrievalResult`
