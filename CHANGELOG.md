@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.0 (2026-12-22)
+
+## What's Changed
+* feat(store): sqlite-vec behind a types interface, with a persisted keyword index by @bhundven in https://github.com/bhundven/pi-rag/pull/81
+* feat(indexer): walk, chunk, embed, write, incrementally by @bhundven in https://github.com/bhundven/pi-rag/pull/83
+* build: drop the three rejected store candidates from devDependencies by @bhundven in https://github.com/bhundven/pi-rag/pull/86
+* feat(indexer): the freshness check a search must be able to trust (#23 part 1) by @bhundven in https://github.com/bhundven/pi-rag/pull/87
+* feat(search): scoped retrieval, over-fetching exactly enough (#23) by @bhundven in https://github.com/bhundven/pi-rag/pull/88
+* feat(search): search_semantic's body, fail-open and freshness included (#23) by @bhundven in https://github.com/bhundven/pi-rag/pull/89
+* feat(extension): register search_semantic, and be a pi package (#23) by @bhundven in https://github.com/bhundven/pi-rag/pull/90
+* test(pi): real CLI, stub provider, assertions on the session file (#23) by @bhundven in https://github.com/bhundven/pi-rag/pull/91
+* docs(lessons): a test that fakes the host proves the fake by @bhundven in https://github.com/bhundven/pi-rag/pull/92
+* fix(release): a release PR without the component can never be released (#80) by @bhundven in https://github.com/bhundven/pi-rag/pull/93
+* fix(release): stop overriding the single-package default, which drops the component (#80) by @bhundven in https://github.com/bhundven/pi-rag/pull/95
+
+
+**Full Changelog**: https://github.com/bhundven/pi-rag/compare/v0.2.0...v0.3.0
+
 ## 0.2.0 (2026-12-21)
 
 ## What's Changed
