@@ -773,6 +773,13 @@ command that could not run at all (#126). That is why **build comes first**: the
 program: their candidates are installed on demand rather than shipped as dependencies (#85), so their
 modules cannot resolve without inventing types for a build nobody runs.
 
+**The order is part of the gate, and only two of the three lists state it.** `npm run check` and
+`check.yml` build first. `release.yml`'s `publish` job ran `typecheck` first and failed the `v0.6.0`
+release with 14 errors, 12 of them `Cannot find module '../dist/…'` ([#129](https://github.com/bhundven/pi-rag/issues/129)).
+`test/gate.test.ts` compares *which* npm scripts each side runs — never the order — and it does not
+read `release.yml` at all, so a third list can differ and nothing notices. The word "first" in the
+table above appears in the CI column only, which was the whole of the documentation.
+
 **A commit cannot skip the gate.** `.pre-commit-config.yaml` runs `npm run check` on commit and
 `npm run codeql` on a push that touches source, so the rule above is enforced rather than remembered.
 It holds **one hook per gate, never one per linter**: a linter list there would be a third copy of the
@@ -1337,8 +1344,9 @@ tar xzf pi-rag-0.2.0.tgz
 ```
 
 **Tags are `v<version>`.** `include-component-in-tag: false` is required for that; without it a
-manifest release prefixes the component (`pi-rag-v0.1.0`). Verified rather than assumed: every tag
-this repository has ever had is `v0.1.0`, `v0.1.1`, `v0.2.0`. The **release title** is
+manifest release prefixes the component (`pi-rag-v0.1.0`). Verified rather than assumed, and stated as
+a check because an enumeration of tags goes stale on every release: `git tag -l 'pi-rag-*'` is empty,
+so no tag this repository has ever had carries the component. The **release title** is
 `pi-rag v<version>`, which is what a reader of the releases page sees, and the two are not the same
 string — an earlier revision of this section quoted the title as the tag.
 
@@ -1382,6 +1390,20 @@ Exercised unattended on 2026-12-22, `v0.3.0` being the first release the automat
 | phase 2 | `Found release for path ., v0.3.0`, opened no PR, and **no 422** |
 | guard step | `ok: no merged release PR is left pending` |
 | assets and publish | `release.yml` ran from `release: published`: tarball and `SHA256SUMS` attached, GitHub Packages published, npmjs skipped because `NPM_PUBLISH_ENABLED` is unset |
+
+Exercised again on 2026-12-22, `v0.6.0` being the first release whose two jobs disagreed:
+
+| job | result |
+|---|---|
+| release-please | again no manual step: `v0.6.0` created, tag on the merge commit `aa441c7` |
+| `assets` | success — `pi-rag-0.6.0.tgz` and `SHA256SUMS` attached |
+| `publish` | **failure** at `npm run typecheck`, exit 2, 14 errors, 12 of them `Cannot find module '../dist/…'` — one per module `scripts/` imports — and 2 `TS18046` behind them; the tests, the build and both publishes skipped ([#129](https://github.com/bhundven/pi-rag/issues/129)) |
+
+The cause was six minutes old when it failed: #127 had put `scripts/` in the typecheck program, those
+scripts import `../dist/…`, and this job was the one place that ran `typecheck` without a `build`
+before it. **The release page looked complete anyway**, because `assets` — the channel a user installs
+from — passed. A mirror that fails after the release exists is invisible unless someone reads the run
+that was not about the release PR, so this one is a defect and not a footnote.
 
 The tag format, and why changing it afterwards is costly, is covered in **Artefacts and registries**.
 What went wrong at creation, and the two guards that now make it loud, is the next section.

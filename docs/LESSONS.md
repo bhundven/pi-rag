@@ -106,6 +106,28 @@ assuming the visible symptom was the whole problem.
 Where duplication is unavoidable — a version in `package.json`, `package-lock.json`, the manifest and a
 tag — verify they agree after any operation that touches one of them.
 
+## The same scripts in another order are not the same gate
+
+`test/gate.test.ts` exists so that `npm run check` and `check.yml` cannot drift (#34). It compares
+**which** npm scripts each side runs. Neither the test nor the table in SPEC §8 said anything about the
+order, and a third list — `release.yml` — was not in the comparison at all.
+
+So when #127 added `scripts/**/*.mts` to the typecheck program, and those scripts import `../dist/…`,
+exactly one job in the repository broke: the release's `publish` job, which ran `typecheck` before
+`build`. It failed the `v0.6.0` release with 14 errors — 12 unresolved `../dist/…` imports — and
+skipped the tests, the build and both publishes.
+
+| what looked true | what was true |
+|---|---|
+| the gate is the same locally and in CI | the same scripts, in a different order, in a third file |
+| a released version is published | `assets` published the tarball; `publish` died three steps earlier |
+| the release page proves the release worked | it renders identically whether or not the mirror ran |
+
+The rule: **a duplicate of a sequence has to be compared as a sequence**, or the check proves
+membership and nothing else. The order requirement was written down — in a comment in `check.yml`, in
+the CI column of a table, and in the paragraph explaining why build comes first — and every one of
+those places is one a machine does not read.
+
 ## Silent fallbacks, which are the most expensive kind
 
 Three shipped in one session:
