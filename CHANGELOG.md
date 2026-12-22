@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0 (2026-12-22)
+
+## What's Changed
+* docs(spec): the release the automation completed, with the numbers (#80) by @bhundven in https://github.com/bhundven/pi-rag/pull/97
+* feat(store): verify and repair the keyword index, and detect an emptied store (#24) by @bhundven in https://github.com/bhundven/pi-rag/pull/99
+* feat(search): fuse the keyword and vector legs, and score what ships (#25) by @bhundven in https://github.com/bhundven/pi-rag/pull/100
+* feat(search): measure the declaration boost, and default it off (#25) by @bhundven in https://github.com/bhundven/pi-rag/pull/101
+* fix(security): clear the five code-scanning alerts, and run CodeQL locally (#84) by @bhundven in https://github.com/bhundven/pi-rag/pull/102
+* docs: separate the deliberate LanceDB references from the stale one (#21) by @bhundven in https://github.com/bhundven/pi-rag/pull/103
+* feat(search): the reranker runs, and the measurement says keep it off (#25) by @bhundven in https://github.com/bhundven/pi-rag/pull/104
+
+
+**Full Changelog**: https://github.com/bhundven/pi-rag/compare/v0.3.0...v0.4.0
+
 ## 0.3.0 (2026-12-22)
 
 ## What's Changed
