@@ -36,6 +36,7 @@ import { join } from "node:path";
 
 import { resolveConfig } from "../dist/config/index.js";
 import { chunkOptionsFrom } from "../dist/chunk/index.js";
+import { corpusOptionsFrom } from "../dist/corpus/index.js";
 import { embeddingsClientFrom } from "../dist/embed/index.js";
 import {
   buildCorpus,
@@ -436,7 +437,10 @@ async function main(): Promise<number> {
 
   const sampler = startGpuSampler();
   const started = Date.now();
-  const { pieces } = buildCorpus(chunkOptionsFrom(config));
+  const { pieces } = buildCorpus({
+    chunking: chunkOptionsFrom(config),
+    corpus: corpusOptionsFrom(config),
+  });
   const rows: StoreRow[] = [];
   const corpusVectors = (await client.embed(pieces.map((piece) => piece.text), "document")).vectors;
   for (const [index, piece] of pieces.entries()) {

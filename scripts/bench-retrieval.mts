@@ -111,8 +111,10 @@ interface Ranking {
 interface Baseline {
   profile: string;
   model: string;
-  corpus: CorpusIdentity;
-  chunking: Chunking;
+  /** Absent in a baseline written before the corpus identity was recorded; readers guard for it. */
+  corpus?: CorpusIdentity;
+  /** Same: an older baseline carries numbers without the window they were produced with. */
+  chunking?: Chunking;
   /** The ranking policy the numbers were produced with — a different one is not a comparison. */
   ranking?: Ranking;
   metrics: Metrics;
@@ -712,6 +714,8 @@ async function main(): Promise<number> {
       startLine: entry.startLine,
       endLine: entry.endLine,
       text: entry.text,
+      // The store benchmarks measure store cost, not the declaration boost, so nothing here declares.
+      declares: false,
       vector: corpusVectors[index] ?? [],
     })),
   );

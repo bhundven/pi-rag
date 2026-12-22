@@ -44,6 +44,8 @@ function rows(count: number): ChunkRecord[] {
     startLine: 1,
     endLine: 1,
     text: `chunk ${index} describes the freshness check and the keyword index`,
+    // Synthetic rows: nothing here declares, and the timing being measured does not read it.
+    declares: false,
     vector: vector(index),
   }));
 }
