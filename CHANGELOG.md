@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 (2026-12-22)
+
+## What's Changed
+* feat(skeleton): get_file_skeleton, with grammars resolved from the package (#28) by @bhundven in https://github.com/bhundven/pi-rag/pull/106
+* docs: correct what the docs claim about the gate, the dependencies and the parse by @bhundven in https://github.com/bhundven/pi-rag/pull/108
+
+
+**Full Changelog**: https://github.com/bhundven/pi-rag/compare/v0.4.0...v0.5.0
+
 ## 0.4.0 (2026-12-22)
 
 ## What's Changed
