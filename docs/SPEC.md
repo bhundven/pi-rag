@@ -734,24 +734,30 @@ git fetch --prune
 
 ### Test before push, verify in CI
 
-Two layers, same commands, so a local failure predicts a CI failure:
+Two layers, aiming at the same commands so a local failure predicts a CI failure. **They are not the
+same today**: four linters and the e2e start run in CI only, which is
+[#34](https://github.com/bhundven/pi-rag/issues/34), and `test:e2e` does not exist yet (#32). The
+table states what exists now, with the gaps marked.
 
 | gate | local (`npm run check`) | CI |
 |---|---|---|
 | typecheck | `tsc --noEmit` | same |
 | lint: ts | `oxlint --type-aware --deny-warnings` | same |
 | lint: md | `markdownlint-cli2 "**/*.md"` | same |
-| lint: sh | `shellcheck test/e2e/*.sh scripts/*.sh` | same |
-| lint: docker | `hadolint Dockerfile* test/e2e/Dockerfile*` | same |
-| lint: yaml | `actionlint` + `yamllint .github/` | same |
 | format | `prettier --check` on code and config | same |
 | unit | `vitest --run` | same, node matrix |
+| build | `tsc -p tsconfig.build.json` | same |
 | pi harness | `test:pi` | same |
-| e2e | `test:e2e` (stub profile, #32) | same, no GPU |
-| security | `npm run codeql` — `scripts/codeql-local.sh`, same suite | `github/codeql-action`, `security-and-quality` |
+| package contents | `package:verify` | same |
+| lint: sh | — (#34) | `shellcheck test/e2e/*.sh scripts/*.sh` |
+| lint: docker | — (#34) | `hadolint Dockerfile* test/e2e/Dockerfile*` |
+| lint: yaml | — (#34) | `actionlint` + `yamllint .github/` |
+| e2e | — (#32) | the stub stack starts and is healthy (#32) |
+| security | `npm run codeql` — **not** in `check` | `github/codeql-action`, `security-and-quality` |
 
-Every gate above is one command that runs identically in both places. A gate that only works in CI
-is not a gate, and a gate that only works locally is not a check.
+A gate that only works in CI is not a gate, and a gate that only works locally is not a check. A dash
+in the table is a gap, not a decision: #34 is where the four linters close, and it also adds the check
+that fails when the two lists diverge — a paragraph cannot notice.
 
 **The CodeQL suite matters.** CI runs `security-and-quality` on `javascript-typescript`. A bare
 `codeql database create` defaults to `code-scanning.qls`, which omits medium-precision queries
@@ -782,18 +788,19 @@ API. Measured:
 fail, which cannot be detected without type information. `tsc` (7.1.2) still does typecheck.
 Removing 67 transitive packages from a security-sensitive toolchain is the larger win.
 
-**One runtime dependency, and it is the measured one.** `dependencies` holds `sqlite-vec` alone: storage is
-a measured choice (§9), so the store was not installed until the comparison picked it, and it is the
-only package the shipped tool needs at run time. The platform binaries arrive as `sqlite-vec`'s own
-optional dependencies (`sqlite-vec-linux-x64` and siblings); an install that skips optional
-dependencies has no extension, and `src/store/index.ts` reports that as a named `StoreError`
-(`extension-missing`) rather than as an empty result set. Dev dependencies carry the toolchain and the
-benchmarks.
+**One runtime dependency is the measured store; three is the budget.** `dependencies` holds
+`sqlite-vec`, `web-tree-sitter` and `@vscode/tree-sitter-wasm` (§2), which spends it: a fourth has to
+displace one of them. The store was installed only once the comparison picked it (§9), and the parser
+and its grammars only once `get_file_skeleton` needed them (#28) — neither arrived by default. The
+platform binaries arrive as `sqlite-vec`'s own optional dependencies (`sqlite-vec-linux-x64` and
+siblings); an install that skips optional dependencies has no extension, and `src/store/index.ts`
+reports that as a named `StoreError` (`extension-missing`) rather than as an empty result set. Dev
+dependencies carry the toolchain and the benchmarks.
 
-`npm audit` reports 4 low-severity advisories, all in `markdownlint → micromark-extension-math →
-katex`. They are lint-time only and never reach the shipped package. Dependabot watches them; do not
-run `npm audit fix --force`, which upgrades markdownlint across a major version to silence a
-low-severity lint-time advisory.
+`npm audit` counts **2 moderate** entries for **one** advisory: node-semver's ReDoS in range parsing,
+reached through `@earendil-works/pi-coding-agent`. It is dev-only and `files` ships `dist` and the
+changelog, so it never reaches the published package. Dependabot watches it; do not run `npm audit fix
+--force`, which upgrades across a major version to silence it.
 
 ### Toolchain on the reference machine
 
@@ -1009,14 +1016,16 @@ Storing those same matches as rows changes latency, not a single answer: on 65k 
 lookup is **40 ms**. So edges make `find_usages` fast and leave it wrong. **What the four cases need is
 a parse, not a schema.**
 
-Therefore: **no graph engine.** Tree-sitter arrives for `get_file_skeleton` (#28) and supplies
-declarations and their ranges; edges from that parse go into a plain SQLite table, and SQLite's
-recursive CTEs answer the transitive questions a graph store would be bought for. `sqlite-vec` and its
-siblings stay candidates for the vectors (§9's table), which is an independent choice.
+Therefore: **no graph engine.** Tree-sitter arrived with `get_file_skeleton` (#28) and supplies
+declarations and their ranges — `declarationsIn` in `src/skeleton/outline.ts`, one table per grammar;
+edges from that parse go into a plain SQLite table, and SQLite's recursive CTEs answer the transitive
+questions a graph store would be bought for. `sqlite-vec` and its siblings stay candidates for the
+vectors (§9's table), which is an independent choice.
 
-Until the parse exists, `find_usages` is the lexical scan **with comment and string masking, reported
-as a mention rather than a usage** — and named as a first cut in its own documentation, which #27
-permits and §4 requires of any degraded path.
+So `find_usages` (#27) reads declarations from the parse, and its remaining hard case is a usage
+versus a mention. For a language with no grammar the lexical scan remains — **with comment and string
+masking, reported as a mention rather than a usage** — named as a degraded path in the tool's own
+output, which §4 requires of any fallback.
 
 **Do not adopt a server-backed store without a measured reason.** The install most likely to need
 this tool has one machine and no daemon budget.

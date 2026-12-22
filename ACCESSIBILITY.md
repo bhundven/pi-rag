@@ -54,6 +54,7 @@ An honest list, not a roadmap:
 
 - **No automated accessibility checks.** Nothing in CI verifies heading order, table headers or
   link text. It is a review responsibility, and review is one person.
+  [#39](https://github.com/bhundven/pi-rag/issues/39) is the part a linter can decide.
 - **The terminal belongs to the host.** Font size, contrast, cursor and screen-reader interaction
   come from the terminal and from pi, not from this extension. Where pi's own interface is the
   barrier, the fix belongs upstream.
