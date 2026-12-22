@@ -576,10 +576,11 @@ Deliberately fake the *vectors*; do not fake the *protocol*.
   `describe_image`, and it must ask first — assert that in a test.
 - **The base image tag is the environment pin.** Digests are stricter but go stale silently; a
   reviewed Renovate PR on the `dockerfile` manager keeps the tag current *and reviewed*, which is the
-  better trade for a stack that must track security fixes. A **major** bump is not automatic: the next
-  Fedora number can be the development branch under a release-looking tag — measured, `fedora:46` and
-  `fedora:rawhide` carry the same manifest digest while `latest` matches `45` — so it waits on the
-  Dependency Dashboard.
+  better trade for a stack that must track security fixes. A **numbered** tag is not proof of a
+  release: measured, `fedora:46` and `fedora:rawhide` carried the same manifest digest while `latest`
+  matched `45`, so 46 was the development branch under a release-looking tag. No linter or test can see
+  that, so `renovate.json` caps the image at `allowedVersions: "<46"` and offers nothing above it —
+  raising that ceiling by hand is the review.
 - **The container must not need `/dev/dri`.** If the client needs a GPU, the design is wrong.
 
 ### The harness is also the experiment bench
@@ -1172,10 +1173,15 @@ without a manifest to read. §8's toolchain table is a different record — what
 has installed — and a human keeps it in step, which is why that table names versions and this paragraph
 names the workflow. Non-major updates group into one PR; at most **5 open** and **2 an hour**, because
 each one runs the whole gate and an open PR is rebase work for Renovate too. `rebaseWhen: conflicted`
-rather than behind-base-branch, since branch protection does not require an up-to-date branch. Four things wait on
-the Dependency Dashboard instead of arriving on their own: the `web-tree-sitter` /
-`@vscode/tree-sitter-wasm` pair, TypeScript and `oxlint` majors **and** minors, any new runtime
-dependency, and any docker major (see §7's `fedora:46` measurement).
+rather than behind-base-branch, since branch protection does not require an up-to-date branch.
+
+**Nothing waits for a dashboard tick.** Every update arrives as a PR and CI judges it, which is the
+rule this file already states about gates: a check that can fail beats a person remembering. Three
+groups keep a red run attributable — the `web-tree-sitter` / `@vscode/tree-sitter-wasm` pair, the
+TypeScript toolchain (`typescript`, `oxlint`, `oxlint-tsgolint`), and the runtime dependencies — because
+a bump that can break the grammar load or the type-aware lint should arrive alone, not inside a wave of
+twelve. The one thing no test can judge is a numbered docker tag, so `docker.io/library/fedora` is
+capped at `<46` (§7) rather than offered and approved by reflex.
 
 **Dependabot's updater is gone; its alerts are not.** `.github/dependabot.yml` was removed when
 Renovate took over (#113), while *Dependabot alerts* and *Dependabot security updates* above stay
