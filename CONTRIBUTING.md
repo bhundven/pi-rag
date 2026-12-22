@@ -42,6 +42,14 @@ calling an npm script. `git commit --no-verify` is the escape for work in progre
 not by habit, because the guarantee that matters is that every merged commit passes on its own, and a
 commit that only passes together with the next one breaks `git bisect`.
 
+The first push of a branch prints `fatal: Not a valid object name 000…^{commit}` from the pre-push
+hook. It is pre-commit 4.7.0, not this repository: `hook_impl.py` hard-codes `Z40 = '0' * 40` as "the
+remote ref does not exist", and this repository is SHA-256 (`git rev-parse --show-object-format`),
+where that null ID is 64 zeros. The probe fails, pre-commit falls back to diffing the branch's first
+ancestor, and the hooks run on the right files — the `fatal` line is the failed probe reporting
+itself, not a skipped check. Upstream's `main` still carries the constant (checked 2026-12-22), so a
+newer pre-commit does not silence it.
+
 ## Commits and pull requests
 
 [Conventional Commits](https://www.conventionalcommits.org/), small and blunt.
