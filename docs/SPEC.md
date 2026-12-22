@@ -921,7 +921,7 @@ index can be rebuilt without touching the embedder. The store records a schema v
 keyword row count with the chunk count at every open, and runs FTS5's `integrity-check` when asked —
 the only check that notices damage which leaves the row count unchanged. A disagreement rebuilds the
 index in one transaction and reports the sentence a user reads; a schema newer than this build is
-refused by name rather than misread. Measured by `scripts/measure-store-open.mts` and recorded in
+refused by name rather than misread. Measured by `npm run measure:store-open` and recorded in
 [`bench/README.md`](../bench/README.md): 1.06 ms to open and check 10,000 chunks, 7.89 ms with the
 integrity check, 26 ms to rebuild. That is also why `search_semantic` opens the store per call instead
 of keeping a handle: 0.08% of §6's interactive budget is not worth a lifetime question.

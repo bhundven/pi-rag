@@ -24,6 +24,7 @@
     "bench:retrieval": "npm run build && node --experimental-strip-types scripts/bench-retrieval.mts",
     "bench:store": "npm run build && node --experimental-strip-types scripts/bench-store.mts",
     "bench:store:ops": "npm run build && node --experimental-strip-types scripts/bench-store-ops.mts",
+    "measure:store-open": "npm run build && node --experimental-strip-types scripts/measure-store-open.mts",
     "test:pi": "npm run build && node --experimental-strip-types scripts/test-pi.mts",
     "codeql": "scripts/codeql-local.sh"
   },

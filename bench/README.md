@@ -327,8 +327,8 @@ real answer is tree-sitter's (#28). When that lands, the same `--compare-boost` 
 ## The store's open, verify and repair cost (#24)
 
 Measured here rather than in `docs/SPEC.md` for the reason this file exists: these numbers move with
-the corpus, and a number that moves must not sit in prose. `scripts/measure-store-open.mts` produces
-them; median of five runs, synthetic vectors, no embedding endpoint.
+the corpus, and a number that moves must not sit in prose. `npm run measure:store-open` produces them
+(`scripts/measure-store-open.mts`); median of five runs, synthetic vectors, no embedding endpoint.
 
 | what | 500 chunks | 10,000 chunks |
 |---|---|---|
