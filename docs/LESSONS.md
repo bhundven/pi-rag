@@ -141,6 +141,30 @@ configuration *is* is a check that reads it back, because only a check can notic
 A status table in a document has none of the three: it is not a decision, nothing updates it, and
 nothing verifies it.
 
+## A test that fakes the host proves the fake
+
+`search_semantic`'s entry was first tested by calling the factory with a hand-built `ExtensionAPI`.
+The record was cast from a partial object, and the type-aware lint rejected it — correctly, and for a
+different reason than "casting is bad": the test would have passed whether or not pi could load the
+extension, because the thing under test was the stand-in.
+
+The fix was not a suppression. The tool definition became an exported value the unit test asserts
+directly (its schema, its bounds, its prompt text), and whether pi *delivers* it became `test:pi`'s
+question — the layer that can answer it. One property moved to the layer that can see it, and the
+assertion got stronger rather than weaker.
+
+Two smaller cases from the same session, both the same shape:
+
+- the first `test:pi` used `spawnSync`, which blocks the event loop that had to serve the stub
+  embeddings endpoint, so the tool timed out at 30 s against a healthy endpoint. The tool was right;
+  the harness was broken.
+- the first assertion on a result's text demanded `file:start-end`, but a single-line chunk prints
+  `file:line`. The format was tested from the prose that described it rather than from the code that
+  produced it.
+
+The rule: **when a test and the host disagree, find out which one is wrong before changing either**,
+and put the assertion where the behaviour actually happens.
+
 ## The retrospective
 
 End every session by writing down:
