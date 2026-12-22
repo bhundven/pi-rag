@@ -14,7 +14,11 @@ jobs:
   release-please:
     runs-on: ubuntu-latest
     steps:
-      - uses: googleapis/release-please-action@v4
+      # Pinned to an exact tag, not a floating major: release-please's behaviour
+      # changes between minors (the v4 line moved from release-please 17.3 to
+      # 17.13), and a release process that changes with no commit here is one
+      # nobody can reproduce. Upgrading is a commit and a release to watch.
+      - uses: googleapis/release-please-action@v5.0.4
         with:
           # PRs opened with GITHUB_TOKEN do not trigger workflows, so a release PR
           # arrives with no checks and cannot satisfy the required `check`. A PAT
@@ -23,3 +27,23 @@ jobs:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+      # A merged release PR that keeps `autorelease: pending` makes every later run
+      # exit 0 while opening nothing: release-please retires that label only as part
+      # of creating the release, so a release created by hand leaves the automation
+      # permanently blocked and silent (issue #80). This turns that silence red.
+      - name: No merged release PR left pending
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # A 120 s grace: a release PR merged by this very run is retired during the
+          # action above, so only an older one means the release never happened.
+          pending=$(gh pr list --repo "$GITHUB_REPOSITORY" --state merged             --search 'label:"autorelease: pending"' --limit 20             --json number,mergedAt             --jq '.[] | select((now - (.mergedAt | fromdateiso8601)) > 120) | "#\(.number) merged \(.mergedAt)"')
+          if [ -n "$pending" ]; then
+            echo "::error::a merged release PR still carries 'autorelease: pending'; release-please aborts silently until it is retired"
+            printf '%s\n' "$pending"
+            echo "fix: gh pr edit <n> --remove-label 'autorelease: pending' --add-label 'autorelease: tagged'"
+            exit 1
+          fi
+          echo "ok: no merged release PR is left pending"
