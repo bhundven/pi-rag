@@ -1,16 +1,16 @@
 /**
- * The pi extension entry: one tool definition and one registration.
+ * The pi extension entry: the tool definitions and their registrations.
  *
  * This file is the only place that imports pi or TypeBox, and it is deliberately thin. Everything that
- * decides what a user sees lives in `search/semantic.ts`, which is tested without pi; what this file
- * adds is the two things only pi can supply:
+ * decides what a user sees lives in `search/semantic.ts` and `skeleton/index.ts`, which are tested
+ * without pi; what this file adds is the two things only pi can supply:
  *
  * - **the schema** the model's arguments are validated against, so a wrong `k` is rejected before the
  *   tool runs and the model sees which bound it broke;
  * - **the workspace root**, from `ctx.cwd` rather than from a setting (§2: no machine in the defaults,
  *   and never ask for a path that can be derived).
  *
- * The definition is exported as a value so a unit test can assert it without a stand-in for pi;
+ * The definitions are exported as values so a unit test can assert one without a stand-in for pi;
  * whether pi *delivers* it is `npm run test:pi`'s question, and faking pi to answer that is the
  * mistake `docs/SPEC.md` §14 records.
  *
@@ -25,6 +25,7 @@ import type {
 import { Type } from "typebox";
 
 import { DEFAULT_K, MAX_K, semanticSearch } from "./search/semantic.js";
+import { fileSkeleton, MAX_DEPTH } from "./skeleton/index.js";
 
 const PARAMETERS = Type.Object({
   query: Type.String({
@@ -94,6 +95,52 @@ export const searchSemanticTool: ToolDefinition<typeof PARAMETERS> = {
   },
 };
 
+const SKELETON_PARAMETERS = Type.Object({
+  path: Type.String({
+    description:
+      "The file to outline, workspace-relative or absolute — one file, not a directory",
+  }),
+  maxDepth: Type.Optional(
+    Type.Integer({
+      minimum: 1,
+      maximum: MAX_DEPTH,
+      description: `How many nesting levels to show, 1–${MAX_DEPTH}. Omit for every level the parser finds.`,
+    }),
+  ),
+});
+
+export const getFileSkeletonTool: ToolDefinition<typeof SKELETON_PARAMETERS> = {
+  name: "get_file_skeleton",
+  label: "File skeleton",
+  description: [
+    "Outline one file: its declarations with the line range each occupies and none of their bodies.",
+    "Use it before read on a file of a few hundred lines or more, to find the one function worth reading, and after a search result to see what else the file holds.",
+    "It names the parser it used: when a language has no tree-sitter grammar the outline is regex-based and says so, which is weaker evidence that a declaration is missing.",
+  ].join(" "),
+  promptSnippet:
+    "File outline: declarations with line ranges and no bodies, parsed by tree-sitter",
+  // pi appends these flat to the system prompt's rules, so each one names the tool.
+  promptGuidelines: [
+    "get_file_skeleton before read on a large file: the outline names every declaration and its lines, so one read of a range replaces reading the file.",
+    "get_file_skeleton reports the parser it used — with a regex outline, say so before concluding that a declaration is absent.",
+    "get_file_skeleton outlines one file; use grep or search_semantic to find the file first.",
+  ],
+  parameters: SKELETON_PARAMETERS,
+  execute: async (_toolCallId, params, _signal, _onUpdate, ctx) => {
+    const answer = await fileSkeleton({
+      root: ctx.cwd,
+      path: params.path,
+      ...(params.maxDepth === undefined ? {} : { maxDepth: params.maxDepth }),
+    });
+    return {
+      content: [...answer.content],
+      details: answer.details,
+      isError: answer.isError,
+    };
+  },
+};
+
 export default function piRag(pi: ExtensionAPI): void {
   pi.registerTool(searchSemanticTool);
+  pi.registerTool(getFileSkeletonTool);
 }

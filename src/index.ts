@@ -138,3 +138,46 @@ export {
   type StoreHealth,
   type StoreOptions,
 } from "./store/index.js";
+
+export {
+  fileSkeleton,
+  formatDeclaration,
+  MAX_BYTES,
+  MAX_DECLARATIONS,
+  MAX_DEPTH,
+  type SkeletonDetails,
+  type SkeletonKind,
+  type SkeletonOptions,
+  type SkeletonResult,
+} from "./skeleton/index.js";
+
+export {
+  findGrammarsByWalk,
+  GRAMMAR_FILE,
+  GrammarError,
+  grammarDirectory,
+  grammarFor,
+  hasGrammars,
+  loadedGrammars,
+  loadGrammar,
+  resetGrammars,
+  type GrammarChoice,
+  type GrammarDirectory,
+  type GrammarSource,
+} from "./skeleton/grammars.js";
+
+export {
+  declarationsIn,
+  formatLines,
+  rulesFor,
+  RULE_GRAMMARS,
+  type Declaration,
+  type OutlineRules,
+} from "./skeleton/outline.js";
+
+export {
+  FLAVOR_DESCRIPTION,
+  flavorOf,
+  regexOutline,
+  type FallbackFlavor,
+} from "./skeleton/fallback.js";

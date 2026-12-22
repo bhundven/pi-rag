@@ -135,12 +135,13 @@ async function startEmbeddingStub(): Promise<{ url: string; server: Server }> {
  * conversation contain exactly one tool call. Generated per case, because the tool's arguments are
  * part of what the case is about (one of them is out of the schema on purpose).
  */
-function writeStubProvider(path: string, arguments_: Json): void {
+function writeStubProvider(path: string, tool: string, arguments_: Json): void {
   writeFileSync(
     path,
     `import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 
+const TOOL = ${JSON.stringify(tool)};
 const ARGUMENTS = ${JSON.stringify(arguments_)};
 
 const USAGE = {
@@ -190,7 +191,7 @@ export default function (pi: ExtensionAPI) {
       const message = answered
         ? assistant([{ type: "text", text: "STUB_DONE" }], "stop")
         : assistant(
-            [{ type: "toolCall", id: "call_stub_1", name: "search_semantic", arguments: ARGUMENTS }],
+            [{ type: "toolCall", id: "call_stub_1", name: TOOL, arguments: ARGUMENTS }],
             "toolUse",
           );
       stream.push({ type: "start", partial: message } as never);
@@ -257,6 +258,8 @@ function sessionResults(sessionDir: string): ToolResult[] {
 
 interface Case {
   readonly name: string;
+  /** The tool the scripted turn calls. Defaults to `search_semantic`. */
+  readonly tool?: string;
   /** Files written into a fresh workspace, relative to its root. */
   readonly files?: Record<string, string>;
   /** `.pi/pi-rag.json`, when the case is about settings; `url` is the stub endpoint. */
@@ -290,7 +293,8 @@ async function runCase(testCase: Case, embeddingsUrl: string): Promise<void> {
     }
 
     const stub = join(base, "stub-provider.ts");
-    writeStubProvider(stub, testCase.call);
+    const tool = testCase.tool ?? "search_semantic";
+    writeStubProvider(stub, tool, testCase.call);
 
     if (testCase.index === true) {
       // The real indexer and the real store, through the built library, so this is the artefact a
@@ -339,7 +343,7 @@ async function runCase(testCase: Case, embeddingsUrl: string): Promise<void> {
         "--mode",
         "json",
         "-p",
-        "call search_semantic once",
+        `call ${tool} once`,
       ],
       workspace,
     );
@@ -352,8 +356,8 @@ async function runCase(testCase: Case, embeddingsUrl: string): Promise<void> {
     const result = results[0];
     if (result === undefined) throw new Error("no tool result to assert on");
     check(
-      result.toolName === "search_semantic",
-      `the result names ${String(result.toolName)}`,
+      result.toolName === tool,
+      `the result names ${String(result.toolName)}, not ${tool}`,
     );
     try {
       testCase.assert(result);
@@ -486,6 +490,52 @@ const cases: readonly Case[] = [
       check(
         details["freshnessSetting"] === "check",
         "the freshness setting was not reported",
+      );
+    },
+  },
+  {
+    name: "a skeleton: declarations and their lines, from a grammar",
+    // No settings and no index: the skeleton is one of the tools §13 requires to work with nothing
+    // configured. It also proves the grammar directory resolves inside pi's own process, from a
+    // workspace that is neither the package's directory nor its parent.
+    files: {
+      "src/a.ts":
+        "export interface Options {\n  maxChars: number;\n}\n\nexport function chunk(path: string): string[] {\n  return [];\n}\n",
+    },
+    tool: "get_file_skeleton",
+    call: { path: "src/a.ts" },
+    assert: (result) => {
+      check(
+        result.isError === false,
+        "a skeleton of an existing file is not an error",
+      );
+      const details = detailsOf(result);
+      check(
+        details["kind"] === "outline",
+        `kind was ${String(details["kind"])}`,
+      );
+      // Named, not inferred: a regex fallback here would mean the packaged grammars do not resolve,
+      // which is the failure #28 exists to make visible.
+      check(
+        details["parser"] === "tree-sitter",
+        `parser was ${String(details["parser"])}`,
+      );
+      check(
+        details["grammar"] === "typescript",
+        `grammar was ${String(details["grammar"])}`,
+      );
+      const lines = textOf(result).split("\n");
+      for (const expected of [
+        "1-3        interface Options",
+        "5-7        function chunk",
+      ])
+        check(
+          lines.includes(expected),
+          `no "${expected}" in:\n${lines.join("\n")}`,
+        );
+      check(
+        lines.some((line) => line.includes("property maxChars")),
+        `the interface's member is missing:\n${lines.join("\n")}`,
       );
     },
   },

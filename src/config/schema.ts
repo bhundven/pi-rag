@@ -16,7 +16,12 @@
  *
  * - `rerank.*` — lands with #25, whose `maxDocChars` default is measured
  *   (prefill-bound: ~652 ms at 400 chars/doc);
- * - the stale-index policy (#44) and the `ast.grammarDir` override (#28).
+ * - the stale-index policy (#44).
+ *
+ * `skeleton.grammarDir` is the one key whose empty default is not a missing feature: empty means
+ * "resolve the grammar directory from the installed package at runtime", never "disabled" (#28, §4).
+ * It exists as an override for an unusual layout, and a value that holds no grammars is reported and
+ * replaced by the resolved path rather than silently used.
  *
  * `index.includeTests` and `search.rankTests` are **two keys, not one**, and
  * deliberately so: tests are half the answer to "everywhere does this appear",
@@ -258,6 +263,14 @@ export const KEYS: readonly KeySpec[] = [
     env: "PI_RAG_SEARCH_MERGE_ADJACENT_CHARS",
     summary:
       "join same-file results whose gap is at most this many characters; 0 disables the merge",
+  },
+  {
+    path: "skeleton.grammarDir",
+    type: "string",
+    fallback: "",
+    env: "PI_RAG_SKELETON_GRAMMAR_DIR",
+    summary:
+      "Directory of tree-sitter `tree-sitter-*.wasm` grammars; empty resolves it from the installed package, and it is an override for an unusual layout rather than a way to turn grammars off",
   },
   {
     path: "index.dir",

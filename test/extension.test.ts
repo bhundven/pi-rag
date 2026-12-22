@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { searchSemanticTool } from "../src/extension.js";
+import { getFileSkeletonTool, searchSemanticTool } from "../src/extension.js";
 
 /**
  * The definition pi validates arguments against, asserted without a stand-in for pi.
@@ -55,5 +55,42 @@ describe("the search_semantic tool definition", () => {
 
   it("has an execute the registration can hand to pi", () => {
     expect(typeof searchSemanticTool.execute).toBe("function");
+  });
+});
+
+const skeletonProperties = getFileSkeletonTool.parameters.properties;
+const skeletonRequired = getFileSkeletonTool.parameters.required;
+
+describe("the get_file_skeleton tool definition", () => {
+  it("takes one file and an optional depth limit", () => {
+    expect(getFileSkeletonTool.name).toBe("get_file_skeleton");
+    expect(Object.keys(skeletonProperties)).toEqual(["path", "maxDepth"]);
+    // A directory is not a file, so `path` is the only required argument.
+    expect(skeletonRequired).toEqual(["path"]);
+    expect(skeletonProperties.path.type).toBe("string");
+    expect(skeletonProperties.maxDepth).toMatchObject({
+      type: "integer",
+      minimum: 1,
+      maximum: 6,
+    });
+  });
+
+  it("says what it returns, and that a regex outline is weaker evidence", () => {
+    // The defect #28 exists to prevent: a user concluding "this declaration is absent" from an outline
+    // the parser never produced. The description has to carry that, because it is what the model reads
+    // before deciding how much a result proves.
+    expect(getFileSkeletonTool.description).toContain("none of their bodies");
+    expect(getFileSkeletonTool.description).toContain("regex-based");
+    expect(getFileSkeletonTool.promptSnippet).toContain("line ranges");
+  });
+
+  it("tells the model when to reach for it, in lines that name the tool", () => {
+    for (const line of getFileSkeletonTool.promptGuidelines ?? [])
+      expect(line).toContain("get_file_skeleton");
+    expect(getFileSkeletonTool.promptGuidelines?.join(" ")).toContain("read");
+  });
+
+  it("has an execute the registration can hand to pi", () => {
+    expect(typeof getFileSkeletonTool.execute).toBe("function");
   });
 });
