@@ -21,8 +21,9 @@
  *    comparable. Fusion is #25's job, and it cannot fuse numbers whose meaning it has to guess.
  *
  * What is deliberately absent: `pathHints` filtering (§9 records that `vec0` rejects a KNN query
- * restricted by a join, so filtering is an over-fetch and post-filter — #23's question, measured
- * there), per-file caps (#25), and any graph (#9: a parse, not a schema).
+ * restricted by a join, so filtering is an over-fetch and post-filter — `../search/retrieval.ts` owns
+ * that ladder, and this layer stays a search), per-file caps (#25), and any graph (#9: a parse, not a
+ * schema).
  */
 
 /** One chunk as the indexer (#22) hands it over. `key` is stable across re-indexing. */
