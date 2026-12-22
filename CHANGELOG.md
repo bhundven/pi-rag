@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0 (2026-12-22)
+
+## What's Changed
+* feat(wiki): wiki_graph and wiki_lint, over wiki/ in the workspace by @bhundven in https://github.com/bhundven/pi-rag/pull/147
+* docs: Fix AGENTS.md by @bhundven in https://github.com/bhundven/pi-rag/pull/150
+* docs: say which wiki a reference means by @bhundven in https://github.com/bhundven/pi-rag/pull/152
+
+
+**Full Changelog**: https://github.com/bhundven/pi-rag/compare/v0.7.0...v0.8.0
+
 ## 0.7.0 (2026-12-22)
 
 ## What's Changed
