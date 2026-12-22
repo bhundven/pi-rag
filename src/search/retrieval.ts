@@ -45,6 +45,9 @@ import {
 import type { EmbeddingsClient } from "../embed/index.js";
 import type { SearchHit, Store } from "../store/index.js";
 
+import type { Reranker } from "../rerank/index.js";
+import { RerankError } from "../rerank/index.js";
+
 import {
   DEFAULT_MERGE_GAP,
   DEFAULT_PER_FILE_CAP,
@@ -81,6 +84,8 @@ export interface RetrievalOptions {
    * ranking against the vector-only one it replaced (#25), rather than comparing against memory.
    */
   readonly keywordLeg?: boolean;
+  /** Reranker, when one is configured. Absent means fusion order is the answer. */
+  readonly reranker?: Reranker | undefined;
 }
 
 export interface Retrieval {
@@ -100,6 +105,17 @@ export interface Retrieval {
   readonly exhaustive: boolean;
   /** `vectorSearch` calls the ladder made. One is the loose-scope case. */
   readonly queries: number;
+  /**
+   * What happened to the reranker, when one was configured. Absent when rerank is off, so "not reported"
+   * cannot be confused with "reported as skipped" — §4's rule about degraded paths is that they say so.
+   */
+  readonly rerank?:
+    | { readonly applied: true; readonly candidates: number }
+    | {
+        readonly applied: false;
+        readonly reason: "cooldown" | "error" | "empty";
+        readonly message: string;
+      };
   /**
    * What the caller must tell the user, or `undefined` when there is nothing to say.
    * A short result, an empty index, an empty query and an unrecognised language hint
@@ -333,6 +349,16 @@ export async function retrieve(options: RetrievalOptions): Promise<Retrieval> {
     // end: `fuse` can return fewer than `k` from more than `k` candidates (the cap and the merge remove
     // results), so the test is on the fused count rather than on the candidates.
     if (fused.length >= k || depth >= total) {
+      // The ladder is sequential by design — each rung's depth depends on what the previous rung found —
+      // so there is nothing to run in parallel here.
+      // eslint-disable-next-line no-await-in-loop -- see above
+      const reranked = await maybeRerank({
+        store,
+        reranker: options.reranker,
+        query,
+        fused,
+        k,
+      });
       const exhaustive = depth >= total;
       // Summed over the legs, because "how much did the search read" is a cost the caller pays once.
       const scanned = vectorRows.length + keywordRows.length;
@@ -341,12 +367,13 @@ export async function retrieve(options: RetrievalOptions): Promise<Retrieval> {
         (legs[0]?.hits.length ?? 0) +
         (keywordRows.length - (legs[1]?.hits.length ?? 0));
       return {
-        hits: fused,
+        hits: reranked.hits,
         requested: k,
         scanned,
         dropped,
         exhaustive,
         queries,
+        ...(reranked.report === undefined ? {} : { rerank: reranked.report }),
         ...(fused.length < k
           ? {
               notice: shortfallNotice(
@@ -362,5 +389,79 @@ export async function retrieve(options: RetrievalOptions): Promise<Retrieval> {
       };
     }
     depth = Math.min(total, depth * overscan);
+  }
+}
+
+/**
+ * Reorder fused results with the reranker, or keep them and say why not.
+ *
+ * **Fail open, always** (§2 and §5): a reranker that is down, slow, cooling down or answering nonsense
+ * leaves the fused order alone and the search still answers. The one thing it must never do is fail
+ * silently — a result set in fusion order that *looks* reranked is the `rerank.*` trap §5 records — so the
+ * reason travels on `Retrieval.rerank` and the tool repeats it.
+ *
+ * Only the first `candidates` are reranked: rerank is prefill-bound, so its cost is what it reads, and a
+ * result that was going to be tenth by fusion is not worth 400 characters of prefill. The rest keep their
+ * fused order *after* the reranked block, which is why the scores are never compared across the boundary.
+ */
+async function maybeRerank(input: {
+  readonly store: Store;
+  readonly reranker: Reranker | undefined;
+  readonly query: string;
+  readonly fused: readonly FusedHit[];
+  readonly k: number;
+}): Promise<{
+  readonly hits: readonly FusedHit[];
+  readonly report?: NonNullable<Retrieval["rerank"]>;
+}> {
+  const { store, reranker, query, fused, k } = input;
+  if (reranker === undefined || fused.length === 0) return { hits: fused };
+
+  const window = fused.slice(0, reranker.options.candidates);
+  // A merged result's `key` names a range that has no row, so the text comes from the chunks it was made
+  // of. Asking for the range is how the first version of this shipped a reranker that never ran: every
+  // document came back empty and the step reported "no text" instead of scoring.
+  const texts = store.texts(window.flatMap((hit) => hit.parts));
+  const documents = window.map((hit) =>
+    hit.parts
+      .map((part) => texts.get(part) ?? "")
+      .filter((text) => text !== "")
+      .join("\n"),
+  );
+  if (documents.every((document) => document === ""))
+    return {
+      hits: fused,
+      report: {
+        applied: false,
+        reason: "empty",
+        message:
+          "rerank was skipped: the store returned no text for the candidates, so there was nothing to score",
+      },
+    };
+
+  try {
+    const scores = await reranker.rerank(query, documents);
+    const reranked = window
+      .map((hit, index) => ({
+        hit,
+        // The reranker's order is the new order; its score is a logit and never mixed with a fused score.
+        relevance: scores[index] ?? Number.NEGATIVE_INFINITY,
+      }))
+      .toSorted((left, right) => right.relevance - left.relevance)
+      .map((entry) => entry.hit);
+    return {
+      hits: [...reranked, ...fused.slice(window.length)].slice(0, k),
+      report: { applied: true, candidates: window.length },
+    };
+  } catch (error) {
+    if (!(error instanceof RerankError)) throw error;
+    return {
+      hits: fused,
+      report: {
+        applied: false,
+        reason: error.code === "cooldown" ? "cooldown" : "error",
+        message: `results are in fusion order: ${error.message}`,
+      },
+    };
   }
 }

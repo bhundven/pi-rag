@@ -53,6 +53,8 @@ import type { CorpusOptions } from "../dist/corpus/index.js";
 import { searchOptionsFrom } from "../dist/search/index.js";
 import type { SearchOptions } from "../dist/search/index.js";
 import { retrieve } from "../dist/search/retrieval.js";
+import { rerankerFrom, resetRerankers } from "../dist/rerank/index.js";
+import type { Reranker } from "../dist/rerank/index.js";
 import { openStore } from "../dist/store/index.js";
 
 export interface GoldenQuery {
@@ -134,6 +136,12 @@ const compareLegs = args.has("--compare-legs");
  * figure inherited from another project.
  */
 const compareBoost = args.has("--compare-boost");
+/**
+ * The reranker measured the way §5 asks: fused order against fused+rerank, same corpus and vectors. This
+ * is the number that decides whether `rerank.*` earns its prefill — and whether `maxDocChars` is set where
+ * the cost is worth paying.
+ */
+const compareRerank = args.has("--compare-rerank");
 /** The weight the comparison tries, in percent. Chosen to be a real nudge, not a reordering sledgehammer. */
 const BOOST_PERCENT = 100;
 const corpusRoot = process.env["BENCH_CORPUS"] ?? process.cwd();
@@ -716,34 +724,73 @@ async function main(): Promise<number> {
     },
   });
 
-  const rankOnce = async (options: SearchOptions, keywordLeg = true) => {
+  const rankOnce = async (
+    options: SearchOptions,
+    keywordLeg = true,
+    reranker?: Reranker,
+  ) => {
     const startedRanking = process.hrtime.bigint();
-    const rows = await Promise.all(
-      golden.queries.map(async (entry, index) => {
-        const retrieved = await retrieve({
-          store,
-          client: queryClient(queryVectors[index] ?? []),
-          query: entry.query,
-          k: K_MAX,
-          ranking: options,
-          keywordLeg,
-        });
-        const ranked = retrieved.hits;
-        return {
-          id: entry.id,
-          query: entry.query,
-          expect: entry.expect,
-          ranked,
-          recall3: recalled(ranked, entry.expect, 3),
-          recall5: recalled(ranked, entry.expect, K_MAX),
-          rr: reciprocalRank(ranked, entry.expect),
-        };
-      }),
-    );
+    let rerankApplied = 0;
+    const scoreOne = async (entry: GoldenQuery, index: number) => {
+      const retrieved = await retrieve({
+        store,
+        client: queryClient(queryVectors[index] ?? []),
+        query: entry.query,
+        k: K_MAX,
+        ranking: options,
+        keywordLeg,
+        ...(reranker === undefined ? {} : { reranker }),
+      });
+      // A comparison whose feature never ran prints identical numbers and looks like a result. Two ways
+      // that happened here: the option was not forwarded (no report at all), and every candidate had empty
+      // text (reported, but `applied: false`). Both are asserted against, because "no effect" and "nothing
+      // happened" are indistinguishable from the metrics alone.
+      if (reranker !== undefined && retrieved.rerank === undefined)
+        throw new Error(
+          `rerank was configured but never reported for query ${entry.id}; the comparison would be meaningless`,
+        );
+      if (reranker !== undefined && retrieved.rerank?.applied === true)
+        rerankApplied += 1;
+      const ranked = retrieved.hits;
+      return {
+        id: entry.id,
+        query: entry.query,
+        expect: entry.expect,
+        ranked,
+        recall3: recalled(ranked, entry.expect, 3),
+        recall5: recalled(ranked, entry.expect, K_MAX),
+        rr: reciprocalRank(ranked, entry.expect),
+      };
+    };
+    // Sequential when a reranker is involved: 50 concurrent requests against a single-slot llama-server is a
+    // thundering herd, and the timeouts it produces are the bench's own fault — measured, 35 of 50 "failed"
+    // that way while the same client scored 20 documents in 1 ms on its own. A user issues one query at a
+    // time, so the sequential run is also the honest one.
+    const rows: {
+      id: string;
+      query: string;
+      expect: string[];
+      ranked: readonly { path: string }[];
+      recall3: boolean;
+      recall5: boolean;
+      rr: number;
+    }[] = [];
+    if (reranker === undefined) {
+      rows.push(
+        ...(await Promise.all(
+          golden.queries.map(async (entry, index) => scoreOne(entry, index)),
+        )),
+      );
+    } else {
+      for (const [index, entry] of golden.queries.entries()) {
+        // eslint-disable-next-line no-await-in-loop -- one query at a time, see above
+        rows.push(await scoreOne(entry, index));
+      }
+    }
     const ms = Number(
       (Number(process.hrtime.bigint() - startedRanking) / 1e6).toFixed(1),
     );
-    return { rows, metrics: metricsFor(rows), ms };
+    return { rows, metrics: metricsFor(rows), ms, rerankApplied };
   };
   const run = await rankOnce(searchOptions);
   const perQuery = run.rows;
@@ -816,6 +863,46 @@ async function main(): Promise<number> {
       );
     if (moved.length > 0)
       process.stdout.write(`  rank changes: ${moved.join("; ")}\n`);
+  }
+
+  if (compareRerank) {
+    const reranker = rerankerFrom(config);
+    if (reranker === undefined)
+      process.stdout.write(
+        "\nrerank comparison: skipped — set rerank.baseUrl and rerank.model\n",
+      );
+    else {
+      resetRerankers();
+      const without = await rankOnce(searchOptions);
+      const withRerank = await rankOnce(searchOptions, true, reranker);
+      if (withRerank.rerankApplied === 0)
+        throw new Error(
+          `rerank was configured but applied to none of ${String(withRerank.rows.length)} queries; the comparison would report "no effect" for a feature that did nothing`,
+        );
+      const row = (
+        label: string,
+        entry: { metrics: Metrics; ms: number },
+      ): string =>
+        `  ${label.padEnd(46)}recall@3 ${entry.metrics["recall@3"].toFixed(3)}  ` +
+        `recall@5 ${entry.metrics["recall@5"].toFixed(3)}  mrr ${entry.metrics.mrr.toFixed(3)}  ` +
+        `rank ${entry.ms} ms\n`;
+      process.stdout.write(
+        `\nrerank — same corpus, same vectors, only rerank.* differs (${String(reranker.options.candidates)} candidates, ${String(reranker.options.maxDocChars)} chars/doc):\n` +
+          row("fused order", without) +
+          row("fused, then reranked", withRerank) +
+          `  rerank requests ${String(reranker.stats().requests)}, cache hits ${String(reranker.stats().cacheHits)}, failures ${String(reranker.stats().failures)}\n`,
+      );
+      const flippedUp = withRerank.rows
+        .filter((entry, index) => entry.recall3 && !(without.rows[index]?.recall3 ?? false))
+        .map((entry) => entry.id);
+      const flippedDown = withRerank.rows
+        .filter((entry, index) => !entry.recall3 && (without.rows[index]?.recall3 ?? false))
+        .map((entry) => entry.id);
+      if (flippedUp.length > 0)
+        process.stdout.write(`  into the top 3 with rerank: ${flippedUp.join(", ")}\n`);
+      if (flippedDown.length > 0)
+        process.stdout.write(`  out of the top 3 with rerank: ${flippedDown.join(", ")}\n`);
+    }
   }
 
   if (compareBoost) {

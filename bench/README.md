@@ -270,6 +270,17 @@ run with no hardware load behind it is a smoke test, not a measurement (`test/e2
 and the two runtimes hold separate builds of the same image, so a number has to name which produced
 it. The numbers above came from podman: `gpu: mean 96%, max 98%, 1689 samples`.
 
+## Reading these tables
+
+Each table below names the **corpus digest** it was taken on, and they differ: every source file added
+since changes chunk boundaries, so a run today cannot reproduce yesterday's absolute numbers. That is not a
+defect to fix — it is why the numbers live here and not in `docs/SPEC.md`. Two consequences:
+
+- **compare rows inside a table, never across tables.** Each table's rows share one corpus, so a delta
+  within it is real; a delta between two tables is two changes at once.
+- **the comparison that matters is a `--compare-*` flag**, which runs both sides on the same corpus in one
+  invocation: `--compare-legs`, `--compare-boost`, `--compare-rerank`, `--compare-rank-tests`.
+
 ## Fusion: the keyword leg, measured (#25)
 
 Fusion is reciprocal rank fusion over the two legs' **ranks**, with a per-file cap (3) and an adjacent
@@ -295,6 +306,48 @@ Two notes on trusting these numbers:
   `src/search/fusion.ts`, and a reimplementation in the bench would have measured the reimplementation.
 - `--compare-legs` also serves the next decision. The declaration boost and the rerank (#25's remainder)
   get the same treatment: a flag, one run, and a delta that either justifies them or does not.
+
+## The reranker, measured: it works, and this set cannot say it pays (#25)
+
+`rerank.*` reorders the top `candidates` after fusion. It is **implemented in full** — candidates,
+timeout, query template, `maxDocChars`, a cooldown after repeated failures, a bounded `(query, document)`
+score cache, and fail-open to fusion order — and it is **off unless `rerank.baseUrl` is set**, because this
+is what it measured:
+
+| ranking | recall@3 | recall@5 | MRR | rank |
+|---|---|---|---|---|
+| fused order | **0.860** | 0.900 | 0.679 | 98.7 ms |
+| fused, then reranked (20 candidates, 400 chars/doc) | 0.840 | 0.900 | **0.711** | 7,853 ms |
+
+344 chunks from 79 files, 50 queries, `Qwen3-Embedding-0.6B-Q8_0.gguf` for the legs and
+`bge-reranker-v2-m3` on the iGPU (gpu mean 93%, max 96%, 218 samples), digest `ceb34acd325067e0`,
+`rerank requests 50, failures 0`.
+
+**Read it against the noise floor, not against zero.** Three flips is 0.06 on this golden set
+(`bench/golden/pi-rag.json`'s floors are measured minus three flips), so a one-query move at recall@3 —
+2 in, 3 out: `ci-gate` and `security-private-report` in; `embed-token-estimate`, `embed-purpose` and
+`scheduling-preempt` out — is **inside the noise**. MRR moves +0.032 in the direction a reranker should,
+and MRR is continuous rather than counted, so that half of the result is the more trustworthy one. What
+the run does say clearly is the **cost**: ~155 ms per query on top of a 99 ms pass, which is 19% of §6's
+1,348 ms interactive budget paid for a quality change this set cannot distinguish from noise.
+
+Hence: **off by default, and honest about why**. A repository whose golden set shows a gain can turn it on
+in one setting; a user who turns it on knowing the cost is making an informed trade rather than trusting a
+feature that exists because rerankers are fashionable.
+
+**Two bench bugs this measurement found, both fixed here:**
+
+- **merged results had no text.** `mergeAdjacent` rewrites a result's key to a synthetic range that no row
+  holds, so `Store.texts` returned nothing and every candidate was empty — the reranker reported
+  `applied: false` and the comparison printed identical numbers, which reads as "no effect". `FusedHit.parts`
+  now carries the chunks a result was made of, and the text is their join.
+- **the bench fired 50 queries at once.** Against a single-slot llama-server that is a thundering herd:
+  20 of 50 requests timed out at 5 s and the journal filled with `cancel task`. Scoring is now sequential
+  when a reranker is configured — which is also what a user does — and the failures went to zero.
+
+Both are the same lesson, and it is in `docs/LESSONS.md`: **a comparison must assert its subject was
+present.** The bench now throws unless the reranker was reported *and* applied, so "no effect" cannot be
+printed for a feature that did nothing.
 
 ## The declaration boost, measured: neutral here, so it defaults off (#25)
 

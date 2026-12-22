@@ -38,6 +38,7 @@ import {
   stateDir,
   type Freshness,
 } from "../indexer/index.js";
+import { rerankerFor } from "../rerank/index.js";
 import { openStore, StoreError } from "../store/index.js";
 
 import { searchOptionsFrom } from "./index.js";
@@ -107,6 +108,7 @@ export interface SemanticSearchDetails {
     readonly dropped: number;
     readonly exhaustive: boolean;
     readonly queries: number;
+    readonly rerank?: unknown;
   };
   /**
    * `index.freshness`, so an `off` answer can never be mistaken for a checked one. `"unknown"` when
@@ -327,6 +329,9 @@ export async function semanticSearch(
       k,
       ...(options.scope === undefined ? {} : { scope: options.scope }),
       ranking: searchOptionsFrom(config),
+      // One reranker per (endpoint, settings) for the life of the process: its cooldown and its score cache
+      // are what make a dead endpoint degrade once rather than on every query (#25).
+      reranker: rerankerFor(config),
     });
   } catch (error) {
     if (error instanceof EmbeddingsError) {
@@ -356,6 +361,10 @@ export async function semanticSearch(
   const notices: string[] = [];
   if (freshness === undefined) notices.push(FRESHNESS_OFF);
   else if (freshness.stale) notices.push(staleNotice(freshness));
+  // A degraded rerank is stated, never inferred: results in fusion order that look reranked are the
+  // `rerank.*` trap §5 records, and the only way to avoid it is to say so (§4).
+  if (found.rerank !== undefined && !found.rerank.applied)
+    notices.push(found.rerank.message);
   if (found.notice !== undefined) notices.push(found.notice);
 
   const hits: SemanticHit[] = found.hits.map((hit) => ({

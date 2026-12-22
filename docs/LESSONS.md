@@ -165,6 +165,23 @@ Two smaller cases from the same session, both the same shape:
 The rule: **when a test and the host disagree, find out which one is wrong before changing either**,
 and put the assertion where the behaviour actually happens.
 
+## A comparison that cannot see its subject reports zero
+
+The rerank comparison printed identical metrics for "fused order" and "fused, then reranked", twice, and a
+`rerank requests 0` counter next to them. The feature had never run: once because a merged result's key
+names a range no row holds, so every document came back empty, and once because an edit that was supposed
+to forward the option did not apply. Both runs looked like **a measurement**, not like a bug — identical
+numbers read as "rerank changes nothing", which is a claim one might have written down.
+
+The fix is not care, it is an assertion: when the bench is given a reranker it now throws unless the
+retrieval reports `rerank`, so a comparison whose subject is absent fails instead of printing.
+
+The general shape, and the reason it is here rather than in a commit message: **a measurement harness must
+assert that the thing it measures was present.** A counter of zero next to your result is not decoration —
+it is the only difference between "no effect" and "nothing happened", and the two are indistinguishable
+from the numbers alone. `bench/README.md`'s GPU line and the `INPUTS CHANGED` warning exist for the same
+reason: a number that cannot say what produced it is not evidence.
+
 ## The retrospective
 
 End every session by writing down:

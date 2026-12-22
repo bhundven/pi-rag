@@ -207,6 +207,17 @@ describe("named errors on invalid values", () => {
   });
 });
 
+/** The summary section of a report: everything from the "still need a value" line on. */
+function summaryOf(text: string): string {
+  const at = text.indexOf("still need a value");
+  return at === -1 ? "" : text.slice(at);
+}
+
+/** The "N settings still need a value" count, read from a report. */
+function requiredCount(text: string): number {
+  return Number(/^(\d+) settings? still need a value/m.exec(text)?.[1] ?? 0);
+}
+
 describe("describeConfig", () => {
   it("reports every key with the layer it came from", () => {
     const text = describeConfig(
@@ -217,15 +228,32 @@ describe("describeConfig", () => {
     expect(text).toMatch(/chunk\.maxChars\s+2000\s+the default/u);
   });
 
-  it("names the settings that still need a value instead of implying a default", () => {
-    const text = describeConfig(resolveConfig());
-    expect(text).toContain("2 settings still need a value");
-    expect(text).toContain("embed.baseUrl");
-    expect(text).toContain("PI_RAG_EMBED_BASE_URL");
+  it("names every setting that still needs a value instead of implying a default", () => {
+    // Derived from the schema rather than written as a count: the intent is "a feature that cannot run
+    // says which setting it needs", and adding a required knob (#25's rerank.*) should not be able to
+    // break the test or, worse, pass while a new one goes unreported.
+    const config = resolveConfig();
+    const required = KEYS.filter(
+      (key) => key.requiresValue === true && config.values[key.path] === "",
+    );
+    expect(required.length).toBeGreaterThan(0);
+    const text = describeConfig(config);
+    expect(text).toContain(
+      `${String(required.length)} settings still need a value`,
+    );
+    for (const key of required) {
+      expect(text, key.path).toContain(key.path);
+      expect(text, key.path).toContain(key.env);
+    }
   });
 
-  it("stops reporting a setting once it is set", () => {
-    const text = describeConfig(
+  it("stops reporting a setting once it is set, and only that one", () => {
+    // The list must shrink by exactly what was set: embed needs two values and rerank needs two, so
+    // pointing embed at an endpoint leaves rerank's pair still named. Derived from the schema, because a
+    // count written by hand goes stale the moment a feature adds a required setting — which is what
+    // happened when #25 added rerank.*.
+    const before = describeConfig(resolveConfig());
+    const after = describeConfig(
       resolveConfig({
         env: {
           PI_RAG_EMBED_BASE_URL: "http://x.test/v1",
@@ -233,7 +261,12 @@ describe("describeConfig", () => {
         },
       }),
     );
-    expect(text).not.toContain("still need a value");
+    // The key table always lists every key, so the assertion is about the *summary* below it: the two
+    // embed settings leave that section, the two rerank ones stay.
+    expect(summaryOf(before)).toContain("embed.baseUrl");
+    expect(requiredCount(after)).toBe(requiredCount(before) - 2);
+    expect(summaryOf(after)).not.toContain("embed.baseUrl");
+    expect(summaryOf(after)).toContain("rerank.baseUrl");
   });
 });
 
