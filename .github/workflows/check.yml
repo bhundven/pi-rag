@@ -46,7 +46,7 @@ jobs:
 
       - name: install linters
         env:
-          HADOLINT_VERSION: 2.15.1
+          HADOLINT_VERSION: 2.17.0
           ACTIONLINT_VERSION: 1.7.12
         run: |
           curl -sSL "https://github.com/hadolint/hadolint/releases/download/v${HADOLINT_VERSION}/hadolint-linux-x86_64" \
