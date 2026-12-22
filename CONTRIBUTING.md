@@ -56,6 +56,11 @@ argument against approaches nobody took.
 
 PR descriptions: what changed and why it matters, in a few sentences. The reviewer has the diff.
 
+**Every change is a PR — docs-only edits and CI fixes included.** `main` takes squash-merges and
+nothing else: branch protection rejects a push to it for admins too, so there is no direct-commit
+path, and `gh pr merge --admin` is not one either. A workflow fix also needs `gh pr update-branch <n>`
+for any PR already open, because a PR runs the workflow from its own head commit.
+
 ## Where work is tracked
 
 [The issue tracker](https://github.com/bhundven/pi-rag/issues) is the plan: what is next, what is
