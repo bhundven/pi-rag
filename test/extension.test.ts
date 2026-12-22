@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { getFileSkeletonTool, searchSemanticTool } from "../src/extension.js";
+import {
+  findUsagesTool,
+  getFileSkeletonTool,
+  searchSemanticTool,
+} from "../src/extension.js";
 
 /**
  * The definition pi validates arguments against, asserted without a stand-in for pi.
@@ -92,5 +96,39 @@ describe("the get_file_skeleton tool definition", () => {
 
   it("has an execute the registration can hand to pi", () => {
     expect(typeof getFileSkeletonTool.execute).toBe("function");
+  });
+});
+
+const usageProperties = findUsagesTool.parameters.properties;
+const usageRequired = findUsagesTool.parameters.required;
+
+describe("the find_usages tool definition", () => {
+  it("takes one identifier and an optional declaration", () => {
+    expect(findUsagesTool.name).toBe("find_usages");
+    expect(Object.keys(usageProperties)).toEqual([
+      "symbol",
+      "includeDeclaration",
+    ]);
+    expect(usageRequired).toEqual(["symbol"]);
+  });
+
+  it("says what it returns, and that the scan is lexical", () => {
+    // The defect the spike measured: a caller reading the list as a call graph. The description has to
+    // carry that, because it is what the model reads before deciding how much the answer proves.
+    expect(findUsagesTool.description).toContain("line and column");
+    expect(findUsagesTool.description).toContain(
+      "matches the name rather than the binding",
+    );
+    expect(findUsagesTool.promptSnippet).toContain("read and write");
+  });
+
+  it("tells the model when to reach for it, in lines that name the tool", () => {
+    for (const line of findUsagesTool.promptGuidelines ?? [])
+      expect(line).toContain("find_usages");
+    expect(findUsagesTool.promptGuidelines?.join(" ")).toContain("renaming");
+  });
+
+  it("has an execute the registration can hand to pi", () => {
+    expect(typeof findUsagesTool.execute).toBe("function");
   });
 });
