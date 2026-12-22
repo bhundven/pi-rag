@@ -11,6 +11,7 @@ import {
   MAX_DECLARATIONS,
   MAX_DEPTH,
 } from "../src/skeleton/index.js";
+import { regexOutline } from "../src/skeleton/fallback.js";
 import { resetGrammars } from "../src/skeleton/grammars.js";
 import type { Declaration } from "../src/skeleton/outline.js";
 
@@ -723,6 +724,20 @@ class Beta {
     expect(answer.details.notice).toContain(
       "the typescript grammar could not be used",
     );
+  });
+});
+
+describe("the fallback's own limit", () => {
+  it("stops at the limit instead of building every entry and slicing", async () => {
+    // The answer is capped either way; this is about the work. A generated Markdown file with a
+    // heading on every line must not become a list of ten thousand declarations in memory first.
+    const text = Array.from(
+      { length: 10 },
+      (_, index) => `## h${String(index)}`,
+    ).join("\n");
+    expect(regexOutline(text, "headings")).toHaveLength(10);
+    expect(regexOutline(text, "headings", 3)).toHaveLength(3);
+    expect(regexOutline(text, "headings", 3)[2]?.name).toBe("h2");
   });
 });
 
