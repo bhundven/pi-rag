@@ -10,8 +10,12 @@
  * scripts do. A step that spells out its own commands instead of calling a script is therefore
  * outside the comparison on purpose, and has to be declared in `OUTSIDE_CHECK` with a reason — which
  * is what makes adding one a decision rather than an oversight.
+ *
+ * It also compares **order within a job**, because membership was not enough. `release.yml`'s publish
+ * job ran the right scripts in the wrong order and failed the v0.6.0 release (#129), and a file-wide
+ * scan of that file would have passed it: the `assets` job builds, and it comes first.
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -80,6 +84,50 @@ function workflowSteps(): WorkflowStep[] {
     }));
 }
 
+interface WorkflowJob {
+  readonly file: string;
+  readonly job: string;
+  /** The npm scripts the job runs, in order. Commands that are not npm scripts are dropped. */
+  readonly scripts: string[];
+}
+
+/**
+ * Every npm script each job of each workflow runs, in the job's own order.
+ *
+ * Per job, not per file: a file-wide scan of `release.yml` finds the `assets` job's build before the
+ * `publish` job's typecheck, so it would pass the very ordering that failed the v0.6.0 release.
+ * Job ids are the only top-level keys in a `jobs:` block at two-space indent.
+ */
+function workflowJobs(): WorkflowJob[] {
+  const dir = join(ROOT, ".github/workflows");
+  return readdirSync(dir)
+    .filter((name) => name.endsWith(".yml"))
+    .flatMap((file) => {
+      const text = readFileSync(join(dir, file), "utf8");
+      const jobsAt = text.search(/^jobs:$/mu);
+      if (jobsAt === -1) return [];
+      const blocks = text.slice(jobsAt).split(/^ {2}([\w-]+):$/mu);
+      const jobs: WorkflowJob[] = [];
+      for (let index = 1; index < blocks.length; index += 2) {
+        const job = blocks[index];
+        if (job === undefined) continue;
+        jobs.push({
+          file,
+          job,
+          scripts: [
+            ...(blocks[index + 1] ?? "").matchAll(
+              /^\s*(?:-\s*)?run:\s*(npm .+)$/gmu,
+            ),
+          ].flatMap((match) => {
+            const script = scriptOf(match[1] ?? "");
+            return script === undefined ? [] : [script];
+          }),
+        });
+      }
+      return jobs;
+    });
+}
+
 describe("the gate's two lists", () => {
   it("runs the same npm scripts locally and in CI", () => {
     const local = checkChain()
@@ -116,6 +164,25 @@ describe("the gate's two lists", () => {
     expect(outside).toEqual(declared);
     for (const reason of Object.values(OUTSIDE_CHECK))
       expect(reason.length).toBeGreaterThan(10);
+  });
+  it("builds before it typechecks, in every job of every workflow", () => {
+    const jobs = workflowJobs();
+    const typechecking = jobs.filter((job) =>
+      job.scripts.includes("typecheck"),
+    );
+
+    // A vacuous pass would make this test decoration, so prove it found the jobs it is about.
+    expect(jobs.length).toBeGreaterThan(2);
+    expect(typechecking.length).toBeGreaterThan(1);
+    for (const { file, job, scripts } of typechecking) {
+      const where = `${file} job ${job}`;
+      const build = scripts.indexOf("build");
+      const typecheck = scripts.indexOf("typecheck");
+      expect(build, `${where} typechecks without a build`).toBeGreaterThan(-1);
+      expect(build, `${where} typechecks before it builds (#129)`).toBeLessThan(
+        typecheck,
+      );
+    }
   });
 });
 

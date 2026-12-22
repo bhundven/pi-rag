@@ -126,7 +126,9 @@ skipped the tests, the build and both publishes.
 The rule: **a duplicate of a sequence has to be compared as a sequence**, or the check proves
 membership and nothing else. The order requirement was written down — in a comment in `check.yml`, in
 the CI column of a table, and in the paragraph explaining why build comes first — and every one of
-those places is one a machine does not read.
+those places is one a machine does not read. `test/gate.test.ts` now compares the order within each
+job (#131), and it is per job for this reason: a scan of the whole file finds `assets`' build above
+`publish`'s typecheck and clears the file that failed.
 
 ## Silent fallbacks, which are the most expensive kind
 
