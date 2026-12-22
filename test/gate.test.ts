@@ -47,6 +47,43 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+// One array out of `tsconfig.json`, read textually rather than by parsing it. The file is JSONC and a
+// `scripts/**/*.mts` glob holds a comment opener and closer with nothing between them, so a stripper
+// turns it into `scripts*.mts`. Reading the field's own brackets needs no parser and no exemption.
+function tsconfigList(field: "include" | "exclude"): string[] {
+  const text = readFileSync(join(ROOT, "tsconfig.json"), "utf8");
+  const body = new RegExp(`"${field}"\\s*:\\s*\\[([^\\]]*)\\]`, "u").exec(
+    text,
+  )?.[1];
+  if (body === undefined)
+    throw new Error(`tsconfig.json has no ${field} array`);
+  return [...body.matchAll(/"([^"]*)"/gu)].map((match) => match[1] ?? "");
+}
+
+// `**` spans directories and `*` does not, which is all the patterns here use. `**/` also matches zero
+// directories — that is how `scripts/**/*.mts` covers `scripts/test-pi.mts` and not only a
+// subdirectory — so it cannot be spelled as `.*` followed by a literal slash.
+function globToRegExp(pattern: string): RegExp {
+  let source = "";
+  for (let index = 0; index < pattern.length; index += 1) {
+    const char = pattern[index] ?? "";
+    if (char === "*") {
+      if (pattern[index + 1] !== "*") {
+        source += "[^/]*";
+      } else if (pattern[index + 2] === "/") {
+        index += 2;
+        source += "(?:.*/)?";
+      } else {
+        index += 1;
+        source += ".*";
+      }
+      continue;
+    }
+    source += "\\^$.*+?()[]{}|".includes(char) ? `\\${char}` : char;
+  }
+  return new RegExp(`^${source}$`, "u");
+}
+
 /** The scripts `npm run check` invokes, in order. */
 function checkChain(): string[] {
   const pkg: unknown = JSON.parse(
@@ -182,6 +219,36 @@ describe("the gate's two lists", () => {
       expect(build, `${where} typechecks before it builds (#129)`).toBeLessThan(
         typecheck,
       );
+    }
+  });
+});
+
+describe("the typecheck program", () => {
+  // `tsconfig.json` listed `src/` and `test/` only, so `tsc` had never read a bench or the pi harness
+  // — and the harness runs inside this gate. The store benches import candidates that are installed on
+  // demand, which is why they were left out until #126; `scripts/types/optional-modules.d.ts` declares
+  // those modules present without describing them. An entry in `exclude` is a file where a `TypeError`
+  // waits for its first run, so it is asserted here rather than remembered.
+  it("reads every file in scripts/, so a mistake there is a red run and not a first run", () => {
+    const include = tsconfigList("include");
+    const exclude = tsconfigList("exclude");
+    const scripts = readdirSync(join(ROOT, "scripts"), { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".mts"))
+      .map((entry) => `scripts/${entry.name}`);
+
+    expect(scripts.length).toBeGreaterThan(0);
+    for (const file of scripts) {
+      expect(
+        exclude,
+        `${file} is excluded from the typecheck program`,
+      ).not.toContain(file);
+      const covering = include.filter((pattern) =>
+        globToRegExp(pattern).test(file),
+      );
+      expect(
+        covering.length,
+        `${file} matches no include pattern`,
+      ).toBeGreaterThan(0);
     }
   });
 });

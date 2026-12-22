@@ -20,15 +20,11 @@
     "skipLibCheck": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.mts"],
-  "exclude": [
-    "node_modules",
-    "dist",
-    "test/e2e",
-    // The two store benches import the rejected candidates, which are installed on demand rather than
-    // shipped as dependencies (#85), so their modules cannot resolve. Giving them fake types would
-    // make the gate agree with a build nobody runs; #126 tracks deciding between shims and retirement.
-    "scripts/bench-store.mts",
-    "scripts/bench-store-ops.mts"
-  ]
+  "include": [
+    "src/**/*.ts",
+    "test/**/*.ts",
+    "scripts/**/*.mts",
+    "scripts/**/*.d.ts"
+  ],
+  "exclude": ["node_modules", "dist", "test/e2e"]
 }

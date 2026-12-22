@@ -777,9 +777,15 @@ saw.
 and the pi harness outside the typecheck half of the gate; adding them surfaced 24 type errors and one
 command that could not run at all (#126). That is why **build comes first**: the scripts import
 `../dist/…`, their real runtime target, so on a clean clone there is nothing for them to resolve until
-`dist/` exists — and a stale local `dist/` hides exactly that. The two store benches stay outside the
-program: their candidates are installed on demand rather than shipped as dependencies (#85), so their
-modules cannot resolve without inventing types for a build nobody runs.
+`dist/` exists — and a stale local `dist/` hides exactly that. The two store benches are in the
+program as well. Their candidates are installed on demand rather than shipped (#85), so
+`scripts/types/optional-modules.d.ts` declares that each module exists and says nothing about its
+surface; a bench narrows what a driver hands back at runtime, in `readHit` and `readId`. That ends
+the `Cannot find module` errors and leaves 11 real ones — ten implicitly-`any` driver callbacks and a
+`string | undefined` where `CandidateResult` wanted a `string` — which are fixed. A shorthand
+declaration is not a shim: it cannot make the gate agree with an invented API, which is why #127
+rejected describing the candidates instead. `test/gate.test.ts` refuses a `scripts/` entry in
+`exclude`, so a bench cannot leave the program unannounced.
 
 **The order is part of the gate.** `npm run check`, `check.yml` and `release.yml`'s `publish` job all
 build before they typecheck, and `test/gate.test.ts` asserts it: every job of every workflow that runs
