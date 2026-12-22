@@ -118,3 +118,17 @@ describe("the gate's two lists", () => {
       expect(reason.length).toBeGreaterThan(10);
   });
 });
+
+describe("the commit hook", () => {
+  it("calls the gate's npm scripts rather than keeping a linter list of its own", () => {
+    const file = readFileSync(join(ROOT, ".pre-commit-config.yaml"), "utf8");
+    const entries = [...file.matchAll(/^\s*entry:\s*(.+)$/gmu)].map(
+      (match) => match[1]?.trim() ?? "",
+    );
+
+    expect(entries.length).toBeGreaterThan(0);
+    for (const entry of entries)
+      expect(entry.startsWith("npm run "), entry).toBe(true);
+    expect(entries).toContain("npm run check");
+  });
+});

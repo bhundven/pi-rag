@@ -11,6 +11,12 @@ git fetch origin
 git worktree add ../pi-rag-<topic> -b <type>/<topic> origin/main
 cd ../pi-rag-<topic>
 npm ci
+
+# once per machine — either one
+pip3 install --user pre-commit   # or: uv tool install pre-commit
+
+# once per clone or worktree
+pre-commit install --hook-type pre-commit --hook-type pre-push
 ```
 
 **Always cut from `origin/main`, never from another branch.** PRs are squash-merged, so a branch's
@@ -22,14 +28,19 @@ commits are not ancestors of `main`; branching from another branch replays them 
 npm run check
 ```
 
-It runs typecheck, oxlint, markdownlint, shellcheck, hadolint, actionlint, yamllint, prettier, the
-unit tests, the build, the pi harness and `package:verify` — every gate in `docs/SPEC.md` §8. The
-workflow calls the same npm scripts and `test/gate.test.ts` fails if the two lists diverge, so a local
-pass predicts a CI pass apart from the e2e pair, which needs a container runtime (#32). CodeQL is a
-separate script, not part of this list — see Tests below.
+That is the whole gate: typecheck, oxlint, markdownlint, shellcheck, hadolint, actionlint, yamllint,
+prettier, the unit tests, the build, the pi harness and `package:verify` — every gate in
+`docs/SPEC.md` §8. The workflow calls the same npm scripts and `test/gate.test.ts` fails if the two
+lists diverge, so a local pass predicts a CI pass apart from the e2e pair, which needs a container
+runtime (#32). CodeQL is a separate script, not part of this list — see Tests below.
 
-Every commit must pass on its own. A commit that only passes together with the next one breaks
-`git bisect`.
+The pre-commit hook runs `npm run check` before the commit is written, and the pre-push hook runs
+`npm run codeql` when the push touches source. Both live in
+[`.pre-commit-config.yaml`](.pre-commit-config.yaml) as **one hook per gate, never one per linter**: a
+linter list there would be a third copy of the gate, and `test/gate.test.ts` fails if a hook stops
+calling an npm script. `git commit --no-verify` is the escape for work in progress — used on purpose,
+not by habit, because the guarantee that matters is that every merged commit passes on its own, and a
+commit that only passes together with the next one breaks `git bisect`.
 
 ## Commits and pull requests
 
