@@ -773,12 +773,13 @@ command that could not run at all (#126). That is why **build comes first**: the
 program: their candidates are installed on demand rather than shipped as dependencies (#85), so their
 modules cannot resolve without inventing types for a build nobody runs.
 
-**The order is part of the gate, and only two of the three lists state it.** `npm run check` and
-`check.yml` build first. `release.yml`'s `publish` job ran `typecheck` first and failed the `v0.6.0`
-release with 14 errors, 12 of them `Cannot find module '../dist/…'` ([#129](https://github.com/bhundven/pi-rag/issues/129)).
-`test/gate.test.ts` compares *which* npm scripts each side runs — never the order — and it does not
-read `release.yml` at all, so a third list can differ and nothing notices. The word "first" in the
-table above appears in the CI column only, which was the whole of the documentation.
+**The order is part of the gate.** `npm run check`, `check.yml` and `release.yml`'s `publish` job all
+build before they typecheck, and `test/gate.test.ts` asserts it: every job of every workflow that runs
+`typecheck` must run `build` before it. It asserts it per **job**, because a file-wide scan of
+`release.yml` finds the `assets` job's build above `publish`'s typecheck and passes the file that
+failed. Before #129 the test compared only *which* scripts each side runs: `release.yml` was a third
+list, it ran `typecheck` first, and it failed the `v0.6.0` release with 14 errors, 12 of them
+`Cannot find module '../dist/…'`.
 
 **A commit cannot skip the gate.** `.pre-commit-config.yaml` runs `npm run check` on commit and
 `npm run codeql` on a push that touches source, so the rule above is enforced rather than remembered.
