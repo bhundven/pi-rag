@@ -45,6 +45,13 @@ import {
 import type { EmbeddingsClient } from "../embed/index.js";
 import type { SearchHit, Store } from "../store/index.js";
 
+import {
+  DEFAULT_MERGE_GAP,
+  DEFAULT_PER_FILE_CAP,
+  fuse,
+  type FusedHit,
+  type Leg,
+} from "./fusion.js";
 import { rankable, type SearchOptions } from "./index.js";
 
 /** What a search is restricted to. Every field is optional; none means "the whole index". */
@@ -65,20 +72,29 @@ export interface RetrievalOptions {
   /** Results asked for. Default 10. */
   readonly k?: number;
   readonly scope?: Scope;
-  /** `search.rankTests`; default rank tests, as §5 measured. */
+  /** `search.rankTests`, `search.perFileCap`, `search.mergeAdjacentChars`. */
   readonly ranking?: SearchOptions;
   /** Ladder growth factor; default 4, and it must be > 1 or the ladder cannot climb. */
   readonly overscan?: number;
+  /**
+   * Include the keyword leg. Default true; `false` exists so a golden-set run can compare the fused
+   * ranking against the vector-only one it replaced (#25), rather than comparing against memory.
+   */
+  readonly keywordLeg?: boolean;
 }
 
 export interface Retrieval {
-  /** At most `k`, best first, and *every* match in scope whenever `exhaustive`. */
-  readonly hits: readonly SearchHit[];
+  /**
+   * At most `k`, best first, and *every* match in scope whenever `exhaustive`. Each result carries its
+   * fused score and, for every leg that produced it, that leg's rank — a cosine and a BM25 score are not
+   * comparable, but their ranks are (`docs/SPEC.md` §5).
+   */
+  readonly hits: readonly FusedHit[];
   /** `k` as asked, so a short answer can be read as short. */
   readonly requested: number;
-  /** Candidates the store was asked for at the deepest rung — the cost of the scope. */
+  /** Candidates read at the deepest rung, summed over the legs — the cost of the scope. */
   readonly scanned: number;
-  /** Of `scanned`, how many the scope or `search.rankTests` removed. */
+  /** Of `scanned`, how many the scope or `search.rankTests` removed, summed over the legs. */
   readonly dropped: number;
   /** True when the ladder read the whole store: `hits` is complete, not a sample. */
   readonly exhaustive: boolean;
@@ -94,6 +110,13 @@ export interface Retrieval {
 
 const DEFAULT_K = 10;
 const DEFAULT_OVERSCAN = 4;
+
+/** Used when a caller passes no ranking options at all, which only tests and the bench do. */
+const DEFAULT_RANKING: SearchOptions = {
+  rankTests: true,
+  perFileCap: DEFAULT_PER_FILE_CAP,
+  mergeGapChars: DEFAULT_MERGE_GAP,
+};
 
 /** A scope with its hints resolved to the forms matching compares. */
 interface PreparedScope {
@@ -205,7 +228,7 @@ function shortfallNotice(
   const why =
     filters === ""
       ? ""
-      : `; ${dropped} of the ${scanned} nearest were excluded by ${filters}`;
+      : `; ${dropped} of the ${scanned} candidates were excluded by ${filters}`;
   return `${head}: these are all the chunks in scope — the index holds ${total} ${plural(
     total,
   )}${why}`;
@@ -257,7 +280,7 @@ export async function retrieve(options: RetrievalOptions): Promise<Retrieval> {
     );
   }
 
-  const ranking = options.ranking ?? { rankTests: true };
+  const ranking = options.ranking ?? DEFAULT_RANKING;
   const { store, client } = options;
   const total = store.count();
   if (total === 0)
@@ -275,32 +298,58 @@ export async function retrieve(options: RetrievalOptions): Promise<Retrieval> {
       "the embeddings client returned no vector for one text, which it promises never to do",
     );
 
+  // Both legs read the same depth, and each is filtered *before* fusion: a scope means "search this
+  // part of the corpus", so removing a candidate afterwards would let it consume a rank it never earned.
   let depth = Math.min(total, k);
   let queries = 0;
   for (;;) {
-    const rows = store.vectorSearch(vector, depth);
+    const vectorRows = store.vectorSearch(vector, depth);
+    // The keyword leg takes the same depth, because FTS5's `LIMIT` is the only place it can be bounded:
+    // it returns matches by relevance, and asking for more is the only way to see further down.
+    const keywordRows =
+      options.keywordLeg === false ? [] : store.keywordSearch(query, depth);
     queries += 1;
-    const kept = rows.filter(
-      (hit) =>
-        preparedMatches(hit.path, prepared) && rankable(hit.path, ranking),
-    );
-    if (kept.length >= k || depth >= total) {
-      const hits = kept.slice(0, k);
+    const keep = (rows: readonly SearchHit[]): SearchHit[] =>
+      rows.filter(
+        (hit) =>
+          preparedMatches(hit.path, prepared) && rankable(hit.path, ranking),
+      );
+    const legs: { leg: Leg; hits: SearchHit[] }[] = [
+      { leg: "vector", hits: keep(vectorRows) },
+    ];
+    if (options.keywordLeg !== false)
+      legs.push({ leg: "keyword", hits: keep(keywordRows) });
+
+    const fused = fuse(legs, {
+      k,
+      perFileCap: ranking.perFileCap,
+      mergeGap: ranking.mergeGapChars,
+    });
+    // The ladder stops when the fusion has produced enough, or when both legs have been read to the
+    // end: `fuse` can return fewer than `k` from more than `k` candidates (the cap and the merge remove
+    // results), so the test is on the fused count rather than on the candidates.
+    if (fused.length >= k || depth >= total) {
       const exhaustive = depth >= total;
+      // Summed over the legs, because "how much did the search read" is a cost the caller pays once.
+      const scanned = vectorRows.length + keywordRows.length;
+      const dropped =
+        vectorRows.length -
+        (legs[0]?.hits.length ?? 0) +
+        (keywordRows.length - (legs[1]?.hits.length ?? 0));
       return {
-        hits,
+        hits: fused,
         requested: k,
-        scanned: rows.length,
-        dropped: rows.length - kept.length,
+        scanned,
+        dropped,
         exhaustive,
         queries,
-        ...(hits.length < k
+        ...(fused.length < k
           ? {
               notice: shortfallNotice(
                 k,
-                hits.length,
-                rows.length,
-                rows.length - kept.length,
+                fused.length,
+                scanned,
+                dropped,
                 total,
                 describeFilters(prepared, ranking),
               ),

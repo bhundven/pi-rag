@@ -9,6 +9,10 @@ import {
   type EmbeddingsClientOptions,
   type EmbedPurpose,
 } from "../src/embed/index.js";
+import {
+  DEFAULT_MERGE_GAP,
+  DEFAULT_PER_FILE_CAP,
+} from "../src/search/fusion.js";
 import { matchesScope, retrieve } from "../src/search/retrieval.js";
 import { openStore, type ChunkRecord, type Store } from "../src/store/index.js";
 
@@ -21,6 +25,13 @@ import { openStore, type ChunkRecord, type Store } from "../src/store/index.js";
  * they were written** and a scoped result is predictable rather than merely plausible.
  */
 const DIMENSION = 2;
+
+/** The ranking the config resolves by default, so each test names only the part it is about. */
+const DEFAULT_RANKING = {
+  rankTests: true,
+  perFileCap: DEFAULT_PER_FILE_CAP,
+  mergeGapChars: DEFAULT_MERGE_GAP,
+};
 const QUERY_VECTOR = [1, 0];
 
 let dir: string;
@@ -146,9 +157,11 @@ describe("scoped retrieval", () => {
     // The number #23 asks for: 5, 20, 80, 200 — four rungs, and the last is the whole
     // store, which is why the answer is complete rather than a hopeful sample.
     expect(result.queries).toBe(4);
-    expect(result.scanned).toBe(200);
+    // Both legs are read to the end of the store: 200 vector candidates and 200 keyword ones, of
+    // which the scope keeps five from each leg — the same five chunks, found by both.
+    expect(result.scanned).toBe(400);
     expect(result.exhaustive).toBe(true);
-    expect(result.dropped).toBe(195);
+    expect(result.dropped).toBe(390);
     expect(client.calls).toBe(1);
   });
 
@@ -276,7 +289,7 @@ describe("scoped retrieval", () => {
       client: fakeClient(),
       query: "the setting",
       k: 5,
-      ranking: { rankTests: true },
+      ranking: { ...DEFAULT_RANKING, rankTests: true },
     });
     expect(kept.hits.every((hit) => hit.path.startsWith("test/"))).toBe(true);
 
@@ -285,7 +298,7 @@ describe("scoped retrieval", () => {
       client: fakeClient(),
       query: "the setting",
       k: 5,
-      ranking: { rankTests: false },
+      ranking: { ...DEFAULT_RANKING, rankTests: false },
     });
     expect(dropped.hits).toHaveLength(5);
     expect(dropped.hits.every((hit) => hit.path.startsWith("src/"))).toBe(true);

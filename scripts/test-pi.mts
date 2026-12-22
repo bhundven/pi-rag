@@ -465,10 +465,13 @@ const cases: readonly Case[] = [
       );
       for (const line of lines)
         // One line, one result: `file:line` for a single-line chunk, `file:start-end` for a range,
-        // then the score. A miss has to be as visible as a hit, so the format is part of the contract.
+        // the fused score, then the legs that found it and their ranks (`docs/SPEC.md` §5). A miss has
+        // to be as visible as a hit, so the format is part of the contract.
         check(
-          /^src\/[^\s:]+:\d+(?:-\d+)?  -?\d\.\d{3}$/u.test(line),
-          `not a file:lines score line: ${line}`,
+          /^src\/[^\s:]+:\d+(?:-\d+)?  -?\d\.\d{3}  (?:vector|keyword)#\d+(?:\+(?:vector|keyword)#\d+)?$/u.test(
+            line,
+          ),
+          `not a file:lines score legs line: ${line}`,
         );
       // The scope reached the store: `docs/c.md` is in the index and must not appear.
       check(

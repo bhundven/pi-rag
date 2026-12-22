@@ -17,17 +17,35 @@ import { isTestFile } from "../corpus/index.js";
 export interface SearchOptions {
   /** `search.rankTests`: let chunks from test files appear in results. */
   readonly rankTests: boolean;
+  /** `search.perFileCap`: at most this many chunks of one file, before the adjacent merge. */
+  readonly perFileCap: number;
+  /** `search.mergeAdjacentChars`: join same-file results at most this many characters apart. */
+  readonly mergeGapChars: number;
 }
 
 /** The search settings, read from the resolved configuration. */
 export function searchOptionsFrom(config: ResolvedConfig): SearchOptions {
-  const value = config.values["search.rankTests"];
-  if (typeof value !== "boolean") {
+  const rankTests = config.values["search.rankTests"];
+  if (typeof rankTests !== "boolean") {
     throw new TypeError(
-      `config value search.rankTests is not a boolean: ${JSON.stringify(value)}`,
+      `config value search.rankTests is not a boolean: ${JSON.stringify(rankTests)}`,
     );
   }
-  return { rankTests: value };
+  return {
+    rankTests,
+    perFileCap: integerValue(config, "search.perFileCap"),
+    mergeGapChars: integerValue(config, "search.mergeAdjacentChars"),
+  };
+}
+
+function integerValue(config: ResolvedConfig, path: string): number {
+  const value = config.values[path];
+  if (typeof value !== "number") {
+    throw new TypeError(
+      `config value ${path} is not an integer: ${JSON.stringify(value)}`,
+    );
+  }
+  return value;
 }
 
 /**

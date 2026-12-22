@@ -270,6 +270,32 @@ run with no hardware load behind it is a smoke test, not a measurement (`test/e2
 and the two runtimes hold separate builds of the same image, so a number has to name which produced
 it. The numbers above came from podman: `gpu: mean 96%, max 98%, 1689 samples`.
 
+## Fusion: the keyword leg, measured (#25)
+
+Fusion is reciprocal rank fusion over the two legs' **ranks**, with a per-file cap (3) and an adjacent
+merge (200 characters). It is kept because it pays, not because it is standard: same corpus, same
+vectors, one flag different (`npm run bench:retrieval -- --compare-legs`).
+
+| ranking | recall@3 | recall@5 | MRR |
+|---|---|---|---|
+| vector + keyword, fused | **0.860** | **0.880** | **0.734** |
+| vector only | 0.820 | 0.860 | 0.647 |
+
+325 chunks from 76 files, 50 queries, `Qwen3-Embedding-0.6B-Q8_0.gguf` on the iGPU (gpu mean 93%,
+max 97%, 201 samples), Fedora 45, corpus digest `f3b91949cf675372`. Fusion gains **three queries at
+recall@3** (`package-check`, `config-layer-precedence`, `scheduling-preempt`) and loses **one**
+(`embed-error-codes`): **+0.040 recall@3**, +0.020 recall@5, and MRR **0.647 → 0.734**, which is the
+ordering of the tail a fused rank is supposed to improve.
+
+Two notes on trusting these numbers:
+
+- the bench now scores by **calling `retrieve()`** — the code the tool runs — against a real store in a
+  temporary directory. Before #25 it scored a bench-only cosine loop, so its numbers described a
+  system nobody ran. That change is why this table exists at all: fusion lives in
+  `src/search/fusion.ts`, and a reimplementation in the bench would have measured the reimplementation.
+- `--compare-legs` also serves the next decision. The declaration boost and the rerank (#25's remainder)
+  get the same treatment: a flag, one run, and a delta that either justifies them or does not.
+
 ## The store's open, verify and repair cost (#24)
 
 Measured here rather than in `docs/SPEC.md` for the reason this file exists: these numbers move with

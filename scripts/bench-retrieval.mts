@@ -19,7 +19,7 @@
  * regression.
  *
  * Usage (builds first, so it measures `dist/`):
- *   npm run bench:retrieval -- [--update-baseline] [--compare-rank-tests]
+ *   npm run bench:retrieval -- [--update-baseline] [--compare-rank-tests] [--compare-legs]
  *
  * `--compare-rank-tests` ranks the same corpus twice — with and without chunks
  * from test files — and prints both, naming the queries that differ. It is the
@@ -32,7 +32,8 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -49,8 +50,10 @@ import {
   scopeNotice,
 } from "../dist/corpus/index.js";
 import type { CorpusOptions } from "../dist/corpus/index.js";
-import { rankable, searchOptionsFrom } from "../dist/search/index.js";
+import { searchOptionsFrom } from "../dist/search/index.js";
 import type { SearchOptions } from "../dist/search/index.js";
+import { retrieve } from "../dist/search/retrieval.js";
+import { openStore } from "../dist/store/index.js";
 
 export interface GoldenQuery {
   id: string;
@@ -120,16 +123,25 @@ const K_MAX = 5;
 const args = new Set(process.argv.slice(2));
 const updateBaseline = args.has("--update-baseline");
 const compareRankTests = args.has("--compare-rank-tests");
+/**
+ * The measurement #25 rests on: the fused ranking (vector + keyword) against the vector-only one it
+ * replaces. Without it, "fusion helps" is an opinion about RRF rather than a number from this corpus.
+ */
+const compareLegs = args.has("--compare-legs");
 const corpusRoot = process.env["BENCH_CORPUS"] ?? process.cwd();
-const goldenPath = process.env["BENCH_GOLDEN"] ?? join(corpusRoot, "bench/golden/pi-rag.json");
-const baselinePath = process.env["BENCH_BASELINE"] ?? join(corpusRoot, "bench/baseline.json");
+const goldenPath =
+  process.env["BENCH_GOLDEN"] ?? join(corpusRoot, "bench/golden/pi-rag.json");
+const baselinePath =
+  process.env["BENCH_BASELINE"] ?? join(corpusRoot, "bench/baseline.json");
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
+  return (
+    Array.isArray(value) && value.every((entry) => typeof entry === "string")
+  );
 }
 
 export function isFiniteNumber(value: unknown): value is number {
@@ -151,8 +163,14 @@ export function readGolden(path: string): GoldenSet {
     const id = entry["id"];
     const query = entry["query"];
     const expect = entry["expect"];
-    if (typeof id !== "string" || typeof query !== "string" || !isStringArray(expect)) {
-      fail(`${path}: queries[${index}] needs string "id", "query" and "expect"`);
+    if (
+      typeof id !== "string" ||
+      typeof query !== "string" ||
+      !isStringArray(expect)
+    ) {
+      fail(
+        `${path}: queries[${index}] needs string "id", "query" and "expect"`,
+      );
     }
     return { id, query, expect };
   });
@@ -183,8 +201,12 @@ export function readBaseline(path: string): Baseline | undefined {
   const metricsRaw = parsed["metrics"];
   if (!isRecord(metricsRaw)) fail(`${path}: no "metrics" object`);
   const metrics: Metrics = {
-    "recall@3": isFiniteNumber(metricsRaw["recall@3"]) ? metricsRaw["recall@3"] : 0,
-    "recall@5": isFiniteNumber(metricsRaw["recall@5"]) ? metricsRaw["recall@5"] : 0,
+    "recall@3": isFiniteNumber(metricsRaw["recall@3"])
+      ? metricsRaw["recall@3"]
+      : 0,
+    "recall@5": isFiniteNumber(metricsRaw["recall@5"])
+      ? metricsRaw["recall@5"]
+      : 0,
     mrr: isFiniteNumber(metricsRaw["mrr"]) ? metricsRaw["mrr"] : 0,
   };
 
@@ -215,10 +237,23 @@ export function readBaseline(path: string): Baseline | undefined {
     typeof corpusRaw["digest"] === "string" &&
     isFiniteNumber(corpusRaw["files"]) &&
     isFiniteNumber(corpusRaw["chunks"])
-      ? { corpus: { files: corpusRaw["files"], chunks: corpusRaw["chunks"], digest: corpusRaw["digest"] } }
+      ? {
+          corpus: {
+            files: corpusRaw["files"],
+            chunks: corpusRaw["chunks"],
+            digest: corpusRaw["digest"],
+          },
+        }
       : {}),
-    ...(isRecord(chunkingRaw) && isFiniteNumber(chunkingRaw["maxChars"]) && isFiniteNumber(chunkingRaw["overlapChars"])
-      ? { chunking: { maxChars: chunkingRaw["maxChars"], overlapChars: chunkingRaw["overlapChars"] } }
+    ...(isRecord(chunkingRaw) &&
+    isFiniteNumber(chunkingRaw["maxChars"]) &&
+    isFiniteNumber(chunkingRaw["overlapChars"])
+      ? {
+          chunking: {
+            maxChars: chunkingRaw["maxChars"],
+            overlapChars: chunkingRaw["overlapChars"],
+          },
+        }
       : {}),
     ...(isRecord(rankingRaw) && typeof rankingRaw["rankTests"] === "boolean"
       ? { ranking: { rankTests: rankingRaw["rankTests"] } }
@@ -269,6 +304,9 @@ export interface Piece {
   path: string;
   start: number;
   end: number;
+  /** 1-based lines, so a piece can become a store row without re-reading the file. */
+  startLine: number;
+  endLine: number;
   text: string;
 }
 
@@ -284,7 +322,11 @@ export interface Piece {
  */
 function excludedPaths(): (path: string) => boolean {
   const extra: string[] = [];
-  for (const path of [goldenPath, baselinePath, fileURLToPath(import.meta.url)]) {
+  for (const path of [
+    goldenPath,
+    baselinePath,
+    fileURLToPath(import.meta.url),
+  ]) {
     if (!path.startsWith(corpusRoot + sep)) continue;
     extra.push(relative(corpusRoot, path));
   }
@@ -308,7 +350,11 @@ export function uncommittedCorpusFiles(): string[] {
   const changed = new Set<string>();
   let listed: string[] = [];
   try {
-    listed = execFileSync("git", ["-C", corpusRoot, "ls-files", "--others", "--exclude-standard"], { encoding: "utf8" }).split("\n");
+    listed = execFileSync(
+      "git",
+      ["-C", corpusRoot, "ls-files", "--others", "--exclude-standard"],
+      { encoding: "utf8" },
+    ).split("\n");
   } catch {
     return [];
   }
@@ -333,11 +379,16 @@ export function buildCorpus(inputs: {
   corpus: CorpusOptions;
 }): CorpusBuild {
   const excluded = excludedPaths();
-  const listed = execFileSync("git", ["-C", corpusRoot, "ls-files"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const listed = execFileSync("git", ["-C", corpusRoot, "ls-files"], {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
   const pieces: Piece[] = [];
   const files: { path: string; hash: string }[] = [];
   const skipped: string[] = [];
-  for (const path of listed.split("\n").filter((entry) => entry !== "" && !excluded(entry))) {
+  for (const path of listed
+    .split("\n")
+    .filter((entry) => entry !== "" && !excluded(entry))) {
     if (!isIndexable(path, inputs.corpus)) {
       const notice = scopeNotice(path, inputs.corpus);
       if (notice !== undefined) skipped.push(notice);
@@ -349,24 +400,45 @@ export function buildCorpus(inputs: {
     } catch {
       continue;
     }
-    files.push({ path, hash: createHash("sha256").update(content).digest("hex").slice(0, 12) });
+    files.push({
+      path,
+      hash: createHash("sha256").update(content).digest("hex").slice(0, 12),
+    });
     for (const piece of chunk(path, content, inputs.chunking)) {
-      pieces.push({ path, start: piece.start, end: piece.end, text: piece.text });
+      pieces.push({
+        path,
+        start: piece.start,
+        end: piece.end,
+        // The store needs the 1-based lines since #18: a hit must be showable without reading the
+        // file back, so the chunker's lines travel with the piece.
+        startLine: piece.startLine,
+        endLine: piece.endLine,
+        text: piece.text,
+      });
     }
   }
   return { pieces, files, skipped };
 }
 
-export function corpusIdentity(build: CorpusBuild, golden: GoldenSet): CorpusIdentity {
+export function corpusIdentity(
+  build: CorpusBuild,
+  golden: GoldenSet,
+): CorpusIdentity {
   const hash = createHash("sha256");
-  for (const file of build.files.toSorted((left, right) => left.path.localeCompare(right.path))) {
+  for (const file of build.files.toSorted((left, right) =>
+    left.path.localeCompare(right.path),
+  )) {
     hash.update(`file:${file.path}:${file.hash}\n`);
   }
   // The labels are an input too: relabelling makes two runs incomparable.
   for (const query of golden.queries) {
     hash.update(`label:${query.id}:${query.expect.toSorted().join(",")}\n`);
   }
-  return { files: build.files.length, chunks: build.pieces.length, digest: hash.digest("hex").slice(0, 16) };
+  return {
+    files: build.files.length,
+    chunks: build.pieces.length,
+    digest: hash.digest("hex").slice(0, 16),
+  };
 }
 
 export function rankFor(
@@ -376,26 +448,39 @@ export function rankFor(
 ) {
   return corpus
     .filter((entry) => allowed(entry.path))
-    .map((entry) => ({ path: entry.path, score: cosine(queryVector, entry.vector) }))
+    .map((entry) => ({
+      path: entry.path,
+      score: cosine(queryVector, entry.vector),
+    }))
     .toSorted((left, right) => right.score - left.score);
 }
 
 /** recall@k = does any chunk of an expected file appear in the top k. */
-export function recalled(ranked: readonly { path: string }[], expected: readonly string[], k: number): boolean {
+export function recalled(
+  ranked: readonly { path: string }[],
+  expected: readonly string[],
+  k: number,
+): boolean {
   const top = new Set(ranked.slice(0, k).map((entry) => entry.path));
   return expected.some((path) => top.has(path));
 }
 
-export function reciprocalRank(ranked: readonly { path: string }[], expected: readonly string[]): number {
+export function reciprocalRank(
+  ranked: readonly { path: string }[],
+  expected: readonly string[],
+): number {
   const wanted = new Set(expected);
   const position = ranked.findIndex((entry) => wanted.has(entry.path));
   return position === -1 ? 0 : 1 / (position + 1);
 }
 
-export function metricsFor(perQuery: readonly { recall3: boolean; recall5: boolean; rr: number }[]): Metrics {
+export function metricsFor(
+  perQuery: readonly { recall3: boolean; recall5: boolean; rr: number }[],
+): Metrics {
   const count = perQuery.length || 1;
-  const mean = (pick: (entry: { recall3: boolean; recall5: boolean; rr: number }) => number): number =>
-    perQuery.reduce((sum, entry) => sum + pick(entry), 0) / count;
+  const mean = (
+    pick: (entry: { recall3: boolean; recall5: boolean; rr: number }) => number,
+  ): number => perQuery.reduce((sum, entry) => sum + pick(entry), 0) / count;
   return {
     "recall@3": Number(mean((entry) => (entry.recall3 ? 1 : 0)).toFixed(4)),
     "recall@5": Number(mean((entry) => (entry.recall5 ? 1 : 0)).toFixed(4)),
@@ -411,20 +496,41 @@ export interface ServerIdentity {
 /** The model and context the endpoint reports — a different model is a different claim. */
 export async function serverIdentity(): Promise<ServerIdentity> {
   const baseUrl = process.env["PI_RAG_EMBED_BASE_URL"] ?? "";
-  if (baseUrl === "") return { line: "model: unknown (no endpoint configured)", model: "unknown" };
+  if (baseUrl === "")
+    return {
+      line: "model: unknown (no endpoint configured)",
+      model: "unknown",
+    };
   const root = baseUrl.replace(/\/v1\/?$/u, "");
   try {
     const response = await fetch(`${root}/props`);
-    if (!response.ok) return { line: `model: unknown (${root}/props returned ${response.status})`, model: "unknown" };
+    if (!response.ok)
+      return {
+        line: `model: unknown (${root}/props returned ${response.status})`,
+        model: "unknown",
+      };
     const props: unknown = await response.json();
-    if (!isRecord(props)) return { line: "model: unknown (props is not an object)", model: "unknown" };
+    if (!isRecord(props))
+      return {
+        line: "model: unknown (props is not an object)",
+        model: "unknown",
+      };
     const modelPath = props["model_path"];
     const settings = props["default_generation_settings"];
-    const name = typeof modelPath === "string" ? (modelPath.split("/").pop() ?? "unknown") : "unknown";
-    const context = isRecord(settings) && isFiniteNumber(settings["n_ctx"]) ? `n_ctx ${settings["n_ctx"]}` : "n_ctx ?";
+    const name =
+      typeof modelPath === "string"
+        ? (modelPath.split("/").pop() ?? "unknown")
+        : "unknown";
+    const context =
+      isRecord(settings) && isFiniteNumber(settings["n_ctx"])
+        ? `n_ctx ${settings["n_ctx"]}`
+        : "n_ctx ?";
     return { line: `model: ${name} (${context})`, model: name };
   } catch (error) {
-    return { line: `model: unknown (${error instanceof Error ? error.message : String(error)})`, model: "unknown" };
+    return {
+      line: `model: unknown (${error instanceof Error ? error.message : String(error)})`,
+      model: "unknown",
+    };
   }
 }
 
@@ -435,9 +541,16 @@ export function startGpuSampler(): { stop: () => string } {
   const timer = setInterval(() => {
     if (target === undefined) {
       try {
-        const found = execFileSync("sh", ["-c", "ls -d /sys/class/drm/card*/device/gpu_busy_percent 2>/dev/null | head -1"], {
-          encoding: "utf8",
-        }).trim();
+        const found = execFileSync(
+          "sh",
+          [
+            "-c",
+            "ls -d /sys/class/drm/card*/device/gpu_busy_percent 2>/dev/null | head -1",
+          ],
+          {
+            encoding: "utf8",
+          },
+        ).trim();
         target = found;
       } catch {
         target = "";
@@ -454,7 +567,9 @@ export function startGpuSampler(): { stop: () => string } {
     stop: () => {
       clearInterval(timer);
       if (samples.length === 0) return "gpu: not visible in this environment";
-      const mean = Math.round(samples.reduce((sum, value) => sum + value, 0) / samples.length);
+      const mean = Math.round(
+        samples.reduce((sum, value) => sum + value, 0) / samples.length,
+      );
       return `gpu: mean ${mean}%, max ${Math.max(...samples)}%, ${samples.length} samples`;
     },
   };
@@ -488,13 +603,24 @@ async function main(): Promise<number> {
       .trim();
     skippedClasses.set(kind, (skippedClasses.get(kind) ?? 0) + 1);
   }
-  for (const [kind, count] of skippedClasses) process.stderr.write(`  ${count} x ${kind}\n`);
+  for (const [kind, count] of skippedClasses)
+    process.stderr.write(`  ${count} x ${kind}\n`);
 
   let corpusVectors: readonly (readonly number[])[];
   let queryVectors: readonly (readonly number[])[];
   try {
-    corpusVectors = (await client.embed(corpus.map((entry) => entry.text), "document")).vectors;
-    queryVectors = (await client.embed(golden.queries.map((entry) => entry.query), "query")).vectors;
+    corpusVectors = (
+      await client.embed(
+        corpus.map((entry) => entry.text),
+        "document",
+      )
+    ).vectors;
+    queryVectors = (
+      await client.embed(
+        golden.queries.map((entry) => entry.query),
+        "query",
+      )
+    ).vectors;
   } catch (error) {
     sampler.stop();
     if (error instanceof EmbeddingsError) {
@@ -506,25 +632,68 @@ async function main(): Promise<number> {
   const gpu = sampler.stop();
   const elapsed = Number(((Date.now() - started) / 1000).toFixed(1));
 
-  const indexed = corpus.map((entry, index) => ({ path: entry.path, vector: corpusVectors[index] ?? [] }));
-  const rankOnce = (options: SearchOptions) => {
+  /**
+   * The ranking is scored by calling the code the tool calls, against a real store in a temporary
+   * directory — not by reimplementing it here. The previous arrangement scored a bench-only cosine
+   * loop, so every number it printed described a different system from the one users run; #25 is the
+   * step where that matters, because fusion lives in `src/search/fusion.ts` and the bench has to
+   * exercise it rather than approximate it.
+   */
+  const storePath = join(tmpdir(), `pi-rag-bench-${String(process.pid)}.db`);
+  const store = await openStore(storePath, {
+    dimension: corpusVectors[0]?.length ?? 0,
+  });
+  store.upsert(
+    corpus.map((entry, index) => ({
+      key: `${entry.path}:${String(entry.start)}:${String(entry.end)}`,
+      path: entry.path,
+      start: entry.start,
+      end: entry.end,
+      startLine: entry.startLine,
+      endLine: entry.endLine,
+      text: entry.text,
+      vector: corpusVectors[index] ?? [],
+    })),
+  );
+
+  /** A client that answers with a vector already computed, so scoring costs no embedding. */
+  const queryClient = (vector: readonly number[]) => ({
+    options: client.options,
+    async embed() {
+      return { vectors: [vector], dimension: vector.length, requests: 0 };
+    },
+  });
+
+  const rankOnce = async (options: SearchOptions, keywordLeg = true) => {
     const startedRanking = process.hrtime.bigint();
-    const rows = golden.queries.map((entry, index) => {
-      const ranked = rankFor(queryVectors[index] ?? [], indexed, (path) => rankable(path, options));
-      return {
-        id: entry.id,
-        query: entry.query,
-        expect: entry.expect,
-        ranked,
-        recall3: recalled(ranked, entry.expect, 3),
-        recall5: recalled(ranked, entry.expect, K_MAX),
-        rr: reciprocalRank(ranked, entry.expect),
-      };
-    });
-    const ms = Number((Number(process.hrtime.bigint() - startedRanking) / 1e6).toFixed(1));
+    const rows = await Promise.all(
+      golden.queries.map(async (entry, index) => {
+        const retrieved = await retrieve({
+          store,
+          client: queryClient(queryVectors[index] ?? []),
+          query: entry.query,
+          k: K_MAX,
+          ranking: options,
+          keywordLeg,
+        });
+        const ranked = retrieved.hits;
+        return {
+          id: entry.id,
+          query: entry.query,
+          expect: entry.expect,
+          ranked,
+          recall3: recalled(ranked, entry.expect, 3),
+          recall5: recalled(ranked, entry.expect, K_MAX),
+          rr: reciprocalRank(ranked, entry.expect),
+        };
+      }),
+    );
+    const ms = Number(
+      (Number(process.hrtime.bigint() - startedRanking) / 1e6).toFixed(1),
+    );
     return { rows, metrics: metricsFor(rows), ms };
   };
-  const run = rankOnce(searchOptions);
+  const run = await rankOnce(searchOptions);
   const perQuery = run.rows;
   const metrics = run.metrics;
 
@@ -540,33 +709,101 @@ async function main(): Promise<number> {
   // then ask whether letting them appear in results helps or hurts. One corpus, one
   // set of vectors — only the result filter differs, so the difference is readable.
   if (compareRankTests) {
-    const withTests = searchOptions.rankTests ? run : rankOnce({ rankTests: true });
-    const withoutTests = searchOptions.rankTests ? rankOnce({ rankTests: false }) : run;
-    const row = (label: string, entry: { metrics: Metrics; ms: number }): string =>
+    const withTests = searchOptions.rankTests
+      ? run
+      : await rankOnce({ ...searchOptions, rankTests: true });
+    const withoutTests = searchOptions.rankTests
+      ? await rankOnce({ ...searchOptions, rankTests: false })
+      : run;
+    const row = (
+      label: string,
+      entry: { metrics: Metrics; ms: number },
+    ): string =>
       `  ${label.padEnd(34)} recall@3 ${entry.metrics["recall@3"].toFixed(3)}  recall@5 ` +
       `${entry.metrics["recall@5"].toFixed(3)}  mrr ${entry.metrics.mrr.toFixed(3)}  ` +
       `rank ${entry.ms} ms\n`;
     process.stdout.write(
       "ranking policy — same corpus, same vectors, only the result filter differs:\n" +
-        row(`tests ranked   (search.rankTests ${searchOptions.rankTests ? "=" : "!="} true)`, withTests) +
-        row(`tests dropped  (search.rankTests ${searchOptions.rankTests ? "!=" : "="} true)`, withoutTests),
+        row(
+          `tests ranked   (search.rankTests ${searchOptions.rankTests ? "=" : "!="} true)`,
+          withTests,
+        ) +
+        row(
+          `tests dropped  (search.rankTests ${searchOptions.rankTests ? "!=" : "="} true)`,
+          withoutTests,
+        ),
     );
     const lost = withTests.rows
-      .filter((entry, index) => entry.recall3 && !(withoutTests.rows[index]?.recall3 ?? false))
+      .filter(
+        (entry, index) =>
+          entry.recall3 && !(withoutTests.rows[index]?.recall3 ?? false),
+      )
       .map((entry) => entry.id);
     const gained = withTests.rows
-      .filter((entry, index) => !entry.recall3 && (withoutTests.rows[index]?.recall3 ?? false))
+      .filter(
+        (entry, index) =>
+          !entry.recall3 && (withoutTests.rows[index]?.recall3 ?? false),
+      )
       .map((entry) => entry.id);
     const moved = withTests.rows.flatMap((entry, index) => {
       const alt = withoutTests.rows[index];
       if (alt === undefined) return [];
       const before = Number(entry.rr.toFixed(4));
       const after = Number(alt.rr.toFixed(4));
-      return before === after ? [] : [`${entry.id} ${before.toFixed(3)} -> ${after.toFixed(3)}`];
+      return before === after
+        ? []
+        : [`${entry.id} ${before.toFixed(3)} -> ${after.toFixed(3)}`];
     });
-    if (lost.length > 0) process.stdout.write(`  out of the top 3 when tests are dropped: ${lost.join(", ")}\n`);
-    if (gained.length > 0) process.stdout.write(`  back in the top 3 when tests are dropped: ${gained.join(", ")}\n`);
-    if (moved.length > 0) process.stdout.write(`  rank changes: ${moved.join("; ")}\n`);
+    if (lost.length > 0)
+      process.stdout.write(
+        `  out of the top 3 when tests are dropped: ${lost.join(", ")}\n`,
+      );
+    if (gained.length > 0)
+      process.stdout.write(
+        `  back in the top 3 when tests are dropped: ${gained.join(", ")}\n`,
+      );
+    if (moved.length > 0)
+      process.stdout.write(`  rank changes: ${moved.join("; ")}\n`);
+  }
+
+  // The measurement #25 exists for: the fused ranking against the vector-only one it replaces. Same
+  // corpus, same vectors, one flag different — so the difference is the keyword leg and the fusion,
+  // and nothing else.
+  if (compareLegs) {
+    const fused = run;
+    const vectorOnly = await rankOnce(searchOptions, false);
+    const row = (
+      label: string,
+      entry: { metrics: Metrics; ms: number },
+    ): string =>
+      `  ${label.padEnd(46)}recall@3 ${entry.metrics["recall@3"].toFixed(3)}  ` +
+      `recall@5 ${entry.metrics["recall@5"].toFixed(3)}  mrr ${entry.metrics.mrr.toFixed(3)}  ` +
+      `rank ${entry.ms} ms\n`;
+    process.stdout.write(
+      "\nranking legs — same corpus, same vectors, only the keyword leg differs:\n" +
+        row("vector + keyword, fused", fused) +
+        row("vector only", vectorOnly),
+    );
+    const flippedUp = fused.rows
+      .filter(
+        (entry, index) =>
+          entry.recall3 && !(vectorOnly.rows[index]?.recall3 ?? false),
+      )
+      .map((entry) => entry.id);
+    const flippedDown = fused.rows
+      .filter(
+        (entry, index) =>
+          !entry.recall3 && (vectorOnly.rows[index]?.recall3 ?? false),
+      )
+      .map((entry) => entry.id);
+    if (flippedUp.length > 0)
+      process.stdout.write(
+        `  into the top 3 with fusion: ${flippedUp.join(", ")}\n`,
+      );
+    if (flippedDown.length > 0)
+      process.stdout.write(
+        `  out of the top 3 with fusion: ${flippedDown.join(", ")}\n`,
+      );
   }
 
   const baseline = readBaseline(baselinePath);
@@ -578,9 +815,13 @@ async function main(): Promise<number> {
         ? `baseline: ${baseline.profile}, ${baseline.model}\n`
         : `baseline: WARNING produced by ${baseline.model}, this run by ${identity.model} — the delta compares two models\n`,
     );
-    const comparable = baseline.corpus !== undefined && baseline.corpus.digest === corpusNow.digest;
+    const comparable =
+      baseline.corpus !== undefined &&
+      baseline.corpus.digest === corpusNow.digest;
     if (baseline.corpus === undefined) {
-      process.stdout.write("  baseline has no corpus identity (older format) — regenerate it before trusting a delta\n");
+      process.stdout.write(
+        "  baseline has no corpus identity (older format) — regenerate it before trusting a delta\n",
+      );
     } else if (!comparable) {
       process.stdout.write(
         `  INPUTS CHANGED: ${baseline.corpus.files} files (${baseline.corpus.digest}) -> ` +
@@ -598,13 +839,18 @@ async function main(): Promise<number> {
             `${chunking.maxChars}/${chunking.overlapChars} on the same inputs\n`,
         );
       }
-      if (baseline.ranking !== undefined && baseline.ranking.rankTests !== searchOptions.rankTests) {
+      if (
+        baseline.ranking !== undefined &&
+        baseline.ranking.rankTests !== searchOptions.rankTests
+      ) {
         process.stdout.write(
           `  ranking ${baseline.ranking.rankTests ? "tests ranked" : "tests dropped"} -> ` +
             `${searchOptions.rankTests ? "tests ranked" : "tests dropped"} on the same inputs\n`,
         );
       } else if (baseline.ranking === undefined) {
-        process.stdout.write("  baseline has no ranking policy (older format) — regenerate it to compare policies\n");
+        process.stdout.write(
+          "  baseline has no ranking policy (older format) — regenerate it to compare policies\n",
+        );
       }
     }
     for (const name of METRICS) {
@@ -636,12 +882,19 @@ async function main(): Promise<number> {
       // Compared at the precision the baseline stores, or an unchanged run reports
       // a rank change of 0.000: the stored value is rounded and the live one is not.
       const now = Number(entry.rr.toFixed(4));
-      if (now < before.rr) worse.push(`${entry.id} ${before.rr.toFixed(3)} -> ${now.toFixed(3)}`);
-      if (now > before.rr) better.push(`${entry.id} ${before.rr.toFixed(3)} -> ${now.toFixed(3)}`);
+      if (now < before.rr)
+        worse.push(`${entry.id} ${before.rr.toFixed(3)} -> ${now.toFixed(3)}`);
+      if (now > before.rr)
+        better.push(`${entry.id} ${before.rr.toFixed(3)} -> ${now.toFixed(3)}`);
     }
-    if (fellOut.length > 0) process.stdout.write(`  fell out of the top ${K_MAX}: ${fellOut.join(", ")}\n`);
-    if (worse.length > 0) process.stdout.write(`  ranked lower: ${worse.join("; ")}\n`);
-    if (better.length > 0) process.stdout.write(`  ranked higher: ${better.join("; ")}\n`);
+    if (fellOut.length > 0)
+      process.stdout.write(
+        `  fell out of the top ${K_MAX}: ${fellOut.join(", ")}\n`,
+      );
+    if (worse.length > 0)
+      process.stdout.write(`  ranked lower: ${worse.join("; ")}\n`);
+    if (better.length > 0)
+      process.stdout.write(`  ranked higher: ${better.join("; ")}\n`);
     // Only claim stability when the comparison actually ran. After INPUTS CHANGED
     // `recorded` is undefined, so every entry is skipped and "no query changed
     // rank" would report a fact nobody checked — a silent fallback reporting success.
@@ -664,23 +917,43 @@ async function main(): Promise<number> {
     );
   }
 
-  const floors = METRICS.map((name) => ({ name, floor: golden.thresholds[name] })).filter(
-    (entry): entry is { name: MetricName; floor: number } => entry.floor !== undefined,
+  const floors = METRICS.map((name) => ({
+    name,
+    floor: golden.thresholds[name],
+  })).filter(
+    (entry): entry is { name: MetricName; floor: number } =>
+      entry.floor !== undefined,
   );
   const failed = floors.filter(({ name, floor }) => metrics[name] < floor);
   if (failed.length > 0) {
     process.stdout.write("\nthresholds:\n");
-    for (const { name, floor } of failed) process.stdout.write(`  FAIL ${name} ${metrics[name].toFixed(3)} < ${floor}\n`);
+    for (const { name, floor } of failed)
+      process.stdout.write(
+        `  FAIL ${name} ${metrics[name].toFixed(3)} < ${floor}\n`,
+      );
   } else if (floors.length > 0) {
-    process.stdout.write(`\nthresholds: all met (${floors.map((entry) => entry.name).join(", ")})\n`);
+    process.stdout.write(
+      `\nthresholds: all met (${floors.map((entry) => entry.name).join(", ")})\n`,
+    );
   } else {
-    process.stdout.write("\nthresholds: none declared — this run cannot fail on quality\n");
+    process.stdout.write(
+      "\nthresholds: none declared — this run cannot fail on quality\n",
+    );
   }
+
+  // The store is a temporary file: close it and remove it whatever the run decided, so a repeated
+  // benchmark does not accumulate databases in the temp directory.
+  store.close();
+  rmSync(storePath, { force: true });
 
   if (updateBaseline) {
     const perQueryRecord: Record<string, BaselineEntry> = {};
     for (const entry of perQuery) {
-      perQueryRecord[entry.id] = { rr: Number(entry.rr.toFixed(4)), recall3: entry.recall3, recall5: entry.recall5 };
+      perQueryRecord[entry.id] = {
+        rr: Number(entry.rr.toFixed(4)),
+        recall3: entry.recall3,
+        recall5: entry.recall5,
+      };
     }
     const record: Baseline = {
       profile: process.env["BENCH_PROFILE"] ?? "unspecified",
@@ -703,8 +976,10 @@ async function main(): Promise<number> {
         `baseline: WARNING ${uncommitted.length} untracked corpus file(s) — \`git ls-files\` cannot see them, ` +
           "so this digest omits them and the commit that adds them will report INPUTS CHANGED; git add them, then regenerate\n",
       );
-      for (const path of uncommitted.slice(0, 10)) process.stdout.write(`  ${path}\n`);
-      if (uncommitted.length > 10) process.stdout.write(`  ...and ${uncommitted.length - 10} more\n`);
+      for (const path of uncommitted.slice(0, 10))
+        process.stdout.write(`  ${path}\n`);
+      if (uncommitted.length > 10)
+        process.stdout.write(`  ...and ${uncommitted.length - 10} more\n`);
     }
   }
 
@@ -717,7 +992,9 @@ if (import.meta.main) {
   try {
     process.exit(await main());
   } catch (error) {
-    process.stderr.write(`bench: could not complete: ${error instanceof Error ? error.message : String(error)}\n`);
+    process.stderr.write(
+      `bench: could not complete: ${error instanceof Error ? error.message : String(error)}\n`,
+    );
     process.exit(2);
   }
 }

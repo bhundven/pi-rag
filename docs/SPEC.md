@@ -296,6 +296,19 @@ with a skip list, delivered on the next turn. The general lesson: **verify an in
 against working code before building it again** — re-implementing a feature that already exists is
 the most expensive way to be wrong.
 
+**Fusion is over ranks, and it paid (#25).** Reciprocal rank fusion with rank constant 60, a per-file
+cap of 3 (`search.perFileCap`) and an adjacent merge at 200 characters (`search.mergeAdjacentChars`).
+Measured on the golden set against the vector-only ranking it replaced, same corpus and same vectors:
+recall@3 **0.820 → 0.860** (three queries in, one out), recall@5 **0.860 → 0.880**, MRR
+**0.647 → 0.734**.
+The table, the model and the GPU load are in [`bench/README.md`](../bench/README.md); the run is
+`npm run bench:retrieval -- --compare-legs`. The cap and the merge are settings rather than constants
+because a corpus where one file crowds the results should measure its own number, the same argument
+`search.rankTests` rests on.
+
+The declaration boost and the reranker are **not** in this change. Both are ranking changes that must
+justify themselves the same way, and both are still open in #25.
+
 **Result richness: extend the breakdown, do not rebuild it.** Verified in source: `RetrievalResult`
 already carries `score` (fused) and `sources: readonly ("vector" | "keyword")[]` — so a result
 already says *which legs* matched. What is missing versus OpenCodeRAG is the **per-leg score**:
