@@ -1210,7 +1210,10 @@ tar xzf pi-rag-0.2.0.tgz
 ```
 
 **Tags are `v<version>`.** `include-component-in-tag: false` is required for that; without it a
-manifest release prefixes the component, which is what the first release got (`pi-rag-v0.1.0`).
+manifest release prefixes the component (`pi-rag-v0.1.0`). Verified rather than assumed: every tag
+this repository has ever had is `v0.1.0`, `v0.1.1`, `v0.2.0`. The **release title** is
+`pi-rag v<version>`, which is what a reader of the releases page sees, and the two are not the same
+string — an earlier revision of this section quoted the title as the tag.
 
 **Changing the tag format after a release breaks the chain.** release-please resolves the *previous*
 tag to compute a bump and to generate notes; with the setting flipped it looks for `v0.1.0`, does not
@@ -1235,12 +1238,58 @@ Exercised end to end on 2026-12-21, `v0.1.0` being the first:
 | step | result |
 |---|---|
 | PR opened by release-please | version `0.1.0`, changelog, manifest and both version fields bumped together |
+| branch name | must carry `--components--<component>` — a release PR whose branch lacks it is silently un-releasable (see below) |
 | its checks | `check`, `CodeQL`, `analyze`, `review` — all ran **unattended** with `RELEASE_PLEASE_TOKEN` |
 | squash merge | `chore(release): 0.1.0` with a body stating why the bootstrap release carries no feature |
-| tag and release | created by release-please on the next push: `pi-rag-v0.1.0` |
+| tag and release | tag `v0.1.0` on the release commit; the release object itself was created later, by hand |
+| what did **not** work | the release-creation phase, twice: a 422 `Invalid previous_tag parameter`, then a silent no-op |
 
-That run produced `pi-rag-v0.1.0`, because a manifest release prefixes the component by default. The
-tag format, and why changing it afterwards is costly, is covered in **Artefacts and registries**.
+The tag format, and why changing it afterwards is costly, is covered in **Artefacts and registries**.
+What went wrong at creation, and the two guards that now make it loud, is the next section.
+
+### What broke at release creation, and why it cannot recur silently
+
+Three findings, all read out of the log of run 50903515993 and the source at release-please 17.3/17.13.
+The order matters: the error everyone saw was the **last** step in the chain, not the cause.
+
+**1. The cause: a release PR whose branch lacks the component can never be released.**
+`Strategy.buildRelease()` (`strategies/base.js:380-399`) compares the *branch* component with the
+configured branch component and returns early on a mismatch, logging
+`PR component: undefined does not match configured component: pi-rag`. #12 and #82 were created by
+release-please 17.3 as `release-please--branches--main`; the configured branch component is `pi-rag`
+(derived from the `package.json` name, since `include-component-in-tag: false` leaves the *tag* without
+it), so phase 1 built the release, discarded it, and created no tag. An earlier revision of #80 called
+that warning cosmetic. It was not: it is the reason no release was ever created by the automation.
+
+`BranchName.getComponent()` is present in the names 17.13 emits — `release-please--branches--main--components--pi-rag`
+— so the fix is that a release PR must be one release-please *opened*, never hand-made and never
+renamed. #82 was closed and recreated for that reason.
+
+**2. The symptom: `changelog-type: github` needs a tag that now always exists.**
+With that setting, notes are a REST call: `GitHubChangelogNotes.buildNotes()` invokes
+`generateReleaseNotes(tag, previousTag)` (`src/changelog-notes/github.ts:28`), and `previousTag` is
+`latestRelease?.tag?.toString()` (`src/strategies/base.ts:233`). Once phase 1 has created the release,
+that tag exists and the call succeeds — which is why the setting is kept: it is what makes a changelog
+entry link its **pull request** rather than an issue. It is `force-tag-creation: true` that guarantees
+the tag exists even when the release commit is already tagged, and it is phase 1 succeeding that makes
+the previous tag resolvable at all. When it is not, GitHub answers `422 Invalid previous_tag parameter`
+and the abort takes out the rest of the run.
+
+`changelog-type: default` removes the call entirely and is the fallback if phase 1 ever fails again for
+a reason nobody has found yet — it links commits, and its bracketed numbers point at `/issues/`, which is
+the cost of not making the call.
+
+**3. A release created by hand left the automation blocked, and *silent*.**
+release-please retires `autorelease: pending` → `autorelease: tagged` as part of creating the release.
+Create one with `gh release create` and the merged release PR keeps the pending label; the next runs log
+`There are untagged, merged release PRs outstanding - aborting`, open nothing, and **exit 0**. The
+workflow now runs a step after the action that fails when a merged PR older than two minutes still
+carries the label and prints the recovery command, so silence becomes red.
+
+**4. The action was pinned to a floating major.** `@v4` moved from release-please 17.3 to 17.13 with no
+commit here — which is how the branch naming changed under an existing PR. It is now `@v5.0.4`, an exact
+tag bundling 17.13.x, and that same version is what the `release-please` CLI on the development host is,
+so a local `release-please release-pr --dry-run` is representative.
 
 ### When to merge a release PR
 
