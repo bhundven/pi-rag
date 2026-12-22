@@ -8,6 +8,7 @@
  */
 export { ConfigError, type ConfigLayerName } from "./errors.js";
 export { loadConfigFile, type ConfigFile } from "./load.js";
+export { CONFIG_FILE, configFor } from "./project.js";
 export {
   KEYS,
   findKey,

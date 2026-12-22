@@ -42,6 +42,28 @@ had.
   blocks the agent.
 - **Three runtime dependencies at most.** Treat growth as a cost.
 
+## Configuration
+
+A project's settings live in `.pi/pi-rag.json`; environment variables (`PI_RAG_*`) do the same job
+for a shell, and the file wins over the environment. Inside `.pi/` because the settings file is the
+tool's own state, not corpus — the same reason the store and the manifest live there.
+
+```bash
+export PI_RAG_EMBED_BASE_URL="http://your-endpoint/v1"  # any OpenAI-compatible server
+export PI_RAG_EMBED_MODEL="your-embedding-model"        # no model is assumed anywhere
+```
+
+The same values in the file, nested as they are named:
+
+```json
+{ "embed": { "baseUrl": "http://your-endpoint/v1", "model": "your-embedding-model" } }
+```
+
+Every key, its default and a one-line summary are declared in
+[`src/config/schema.ts`](src/config/schema.ts), and an unknown key or a wrong type is an error rather
+than a fallback to defaults. `search_semantic` reports an unstale-or-stale index from
+`index.freshness` (`check` by default) on every search.
+
 ## Testing
 
 Three layers, because they fail differently:

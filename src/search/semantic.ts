@@ -28,7 +28,7 @@ import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import type { ResolvedConfig } from "../config/index.js";
-import { resolveConfig } from "../config/index.js";
+import { ConfigError, configFor } from "../config/index.js";
 import { EmbeddingsError, embeddingsClientFrom } from "../embed/index.js";
 import type { EmbeddingsClient } from "../embed/index.js";
 import {
@@ -81,6 +81,7 @@ export interface SemanticSearchDetails {
     | "no-index"
     | "endpoint-failed"
     | "invalid-arguments"
+    | "invalid-config"
     | "invalid-index";
   readonly hits: readonly SemanticHit[];
   /** The sentence a user reads when the answer needs qualifying: stale, short, or unavailable. */
@@ -94,7 +95,10 @@ export interface SemanticSearchDetails {
     readonly exhaustive: boolean;
     readonly queries: number;
   };
-  /** `index.freshness`, so an `off` answer can never be mistaken for a checked one. */
+  /**
+   * `index.freshness`, so an `off` answer can never be mistaken for a checked one. `"unknown"` when
+   * the configuration itself could not be read, which is the one case where the setting is not known.
+   */
   readonly freshnessSetting: string;
 }
 
@@ -207,7 +211,21 @@ export async function semanticSearch(
     );
   }
 
-  const config = options.config ?? resolveConfig();
+  let config: ResolvedConfig;
+  try {
+    config = options.config ?? configFor(options.root);
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    // A broken configuration is the user's to fix, nobody can search until they do, and it names the
+    // key and the layer rather than falling back to defaults.
+    return result(
+      "invalid-config",
+      `pi-rag configuration is invalid, so nothing was searched: ${error.message}${error.hint === "" ? "" : ` — ${error.hint}`}`,
+      { freshnessSetting: "unknown" },
+      true,
+    );
+  }
+
   const freshnessSetting = String(config.values["index.freshness"]);
   if (config.values["embed.baseUrl"] === "") {
     return result(
