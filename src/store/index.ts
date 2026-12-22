@@ -20,6 +20,11 @@
  *    `[-1, 1]`; a keyword search returns `-bm25`, where bigger is better but the two are not
  *    comparable. Fusion is #25's job, and it cannot fuse numbers whose meaning it has to guess.
  *
+ * **The keyword index is derived data, and it is verified at open (#24).** Its text lives in the chunk
+ * table, so a damaged or out-of-step FTS5 index can be rebuilt from the chunks without an embedding —
+ * a repair that costs milliseconds instead of a full re-index. The check compares row counts at every
+ * open, and runs the backend's own integrity check when `verifyKeywords` is set or the counts disagree.
+ *
  * What is deliberately absent: `pathHints` filtering (§9 records that `vec0` rejects a KNN query
  * restricted by a join, so filtering is an over-fetch and post-filter — `../search/retrieval.ts` owns
  * that ladder, and this layer stays a search), per-file caps (#25), and any graph (#9: a parse, not a
@@ -60,6 +65,28 @@ export interface SearchHit {
 export interface StoreOptions {
   /** Vector length, fixed for the life of the store. */
   readonly dimension: number;
+  /**
+   * Also run the backend's own integrity check on the keyword index at open, not only the row-count
+   * comparison. Costs one pass over the index; `scripts/measure-store-open.mts` records the numbers
+   * this default was chosen from (`docs/SPEC.md` §9).
+   */
+  readonly verifyKeywords?: boolean;
+}
+
+/** What opening the store found, and what it had to repair before the index could be trusted. */
+export interface StoreHealth {
+  /** Chunks the store holds. */
+  readonly chunks: number;
+  /** Rows the keyword index held before any repair. */
+  readonly keywordRows: number;
+  /**
+   * True when the keyword index was rebuilt from the chunk text because it disagreed with the chunk
+   * table. It is derived data — the text is the source — so repairing it costs no embedding, which is
+   * why the alternative (refuse to open, or silently search a partial index) was rejected.
+   */
+  readonly repaired: boolean;
+  /** The sentence a user reads when something was repaired; `undefined` when nothing was. */
+  readonly report?: string;
 }
 
 export interface Store {
@@ -72,6 +99,12 @@ export interface Store {
   vectorSearch(vector: readonly number[], k: number): SearchHit[];
   /** Full-text search over chunk text, `k` results at most. An empty query returns nothing. */
   keywordSearch(query: string, k: number): SearchHit[];
+  /**
+   * What opening the store found, and whether it had to repair the keyword index. Frozen at open: the
+   * repair belongs to the open, and a caller reports it once rather than re-deriving it per search.
+   * Opening again re-verifies.
+   */
+  health(): StoreHealth;
   count(): number;
   close(): void;
 }
