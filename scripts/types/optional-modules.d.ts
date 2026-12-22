@@ -7,9 +7,9 @@
  *
  * A shorthand declaration asserts only that the module exists and leaves its surface `any`. It does
  * not describe an API, so it cannot make the gate agree with a fiction — the reason PR #127 kept these
- * files out of the program rather than writing shims. What it buys is the other 780 lines: the benches'
- * own logic, and every field they read through `readHit`/`readId`, which narrow at runtime because the
- * driver is the one thing whose shape is unknown here.
+ * files out of the program rather than writing shims. What it buys is the rest of both files: the
+ * benches' own logic, and every field they read through `readHit`/`readId`, which narrow at runtime
+ * because the driver is the one thing whose shape is unknown here.
  */
 declare module "@lancedb/lancedb";
 declare module "@libsql/client";
