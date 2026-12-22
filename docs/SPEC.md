@@ -765,6 +765,12 @@ two sides run one text; and it added the test that fails when the lists diverge,
 cannot notice and a test can. A dash in the table is therefore a gap someone declared, not one nobody
 saw.
 
+**`tsc` reads `scripts/` too** — it used to check `src/` and `test/` only, which left the bench scripts
+and the pi harness outside the typecheck half of the gate; adding them surfaced 24 type errors and one
+command that could not run at all (#126). The two store benches stay outside it: their candidates are
+installed on demand rather than shipped as dependencies (#85), so their modules cannot resolve without
+inventing types for a build nobody runs.
+
 **A commit cannot skip the gate.** `.pre-commit-config.yaml` runs `npm run check` on commit and
 `npm run codeql` on a push that touches source, so the rule above is enforced rather than remembered.
 It holds **one hook per gate, never one per linter**: a linter list there would be a third copy of the

@@ -63,7 +63,9 @@ function check(condition: boolean, message: string): void {
 
 /** The result's text, or a failure that shows what the result actually was. */
 function textOf(result: ToolResult): string {
-  const text = result.content?.[0]?.text;
+  const content = result["content"];
+  const first: unknown = Array.isArray(content) ? content[0] : undefined;
+  const text = isRecord(first) ? first["text"] : undefined;
   if (typeof text !== "string")
     throw new Error(
       `the tool result carries no text: ${JSON.stringify(result)}`,
@@ -73,8 +75,8 @@ function textOf(result: ToolResult): string {
 
 /** `details` as an object, or a failure: a result with no details is itself the bug. */
 function detailsOf(result: ToolResult): Json {
-  const details = result.details;
-  if (typeof details !== "object" || details === null)
+  const details = result["details"];
+  if (!isRecord(details))
     throw new Error(
       `the tool result carries no details: ${JSON.stringify(result)}`,
     );
