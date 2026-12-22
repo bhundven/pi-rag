@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.1 (2026-12-22)
+
+## What's Changed
+* docs: record the v0.6.0 release, and the order that broke its publish by @bhundven in https://github.com/bhundven/pi-rag/pull/130
+* ci(release): build before typecheck in publish, and test the order by @bhundven in https://github.com/bhundven/pi-rag/pull/132
+* docs: record the v0.6.0 republish, and why it needed a dispatch by @bhundven in https://github.com/bhundven/pi-rag/pull/135
+* docs: every change earns a version, so a docs push is a patch release by @bhundven in https://github.com/bhundven/pi-rag/pull/137
+* docs: state the bump level as a table, because a fix is a patch too by @bhundven in https://github.com/bhundven/pi-rag/pull/139
+* docs: every change is a PR, and remove the two places that said otherwise by @bhundven in https://github.com/bhundven/pi-rag/pull/140
+* fix(gate): read the store benches, with presence declarations rather than shims by @bhundven in https://github.com/bhundven/pi-rag/pull/142
+
+
+**Full Changelog**: https://github.com/bhundven/pi-rag/compare/v0.6.0...v0.6.1
+
 ## 0.6.0 (2026-12-22)
 
 ## What's Changed
