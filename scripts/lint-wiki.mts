@@ -1,6 +1,6 @@
 /// <reference types="node" />
 /**
- * `npm run lint:wiki` — the wiki's own check, in the gate.
+ * `npm run lint:wiki` — the workspace wiki's own check, in the gate.
  *
  * A tool nobody runs is a tool that reports nothing, and the wiki's whole purpose is that staleness is
  * detected instead of remembered. This runs `wikiLint` over the workspace and exits non-zero when it

@@ -1,8 +1,8 @@
 # Build spec: pi-rag (rewrite)
 
 You are building **pi-rag** from scratch: a pi extension that gives a coding agent semantic
-search, code skeletons, usage lookup, a project wiki, and a quirk memory — running against local
-models over an OpenAI-compatible endpoint.
+search, code skeletons, usage lookup, a wiki kept in the repository, and a quirk memory — running
+against local models over an OpenAI-compatible endpoint.
 
 This spec records measured facts and decisions reached by experiment. Where it states a fact,
 **do not re-derive it**; where it states a decision, **do not re-litigate it** unless a measurement
@@ -31,7 +31,7 @@ capability pi never had.
 | `get_file_skeleton` | opencode-rag MCP | declarations with line ranges, no bodies |
 | `find_usages` | opencode-rag MCP | every read/write of a symbol, with context |
 | `describe_image` | opencode-rag MCP | description of a screenshot or diagram |
-| `wiki_graph` / `wiki_lint` | nothing | read-only checks over a project wiki |
+| `wiki_graph` / `wiki_lint` | nothing | read-only checks over the wiki pages in `wiki/` |
 | `add_quirk` / `recall_quirks` / `update_quirk` / `delete_quirk` | nothing | a local memory of project facts |
 
 **Milestone:** `search_semantic` working end to end is the first point where pi-rag makes the MCP
@@ -1515,9 +1515,9 @@ rule; a `Release-As` footer is the one thing that overrides it, and that is how 
 made (§ "The first release is not 1.0.0").
 
 **This is deliberately not one release per feature.** A document can become an artifact with a version
-of its own — a generated wiki page is the case this is written for — and the version that carried a
-docs change has to be knowable afterwards. Holding releases until a changelog "reads like a reason"
-makes that unknowable.
+of its own — a generated documentation page is the case this is written for — and the version that
+carried a docs change has to be knowable afterwards. Holding releases until a changelog "reads like a
+reason" makes that unknowable.
 
 **Never release to test the release pipeline.** That is what the release PR is for: it runs the full
 `check` suite before anything is published, so the pipeline is exercised by *opening* the PR, not by
@@ -1586,11 +1586,14 @@ GitHub's community profile is the checklist; each item is also a file:
 - `.github/PULL_REQUEST_TEMPLATE.md` — three prompts: what changed, why, how it was verified.
 - `SECURITY.md` — how to report a vulnerability privately; do not use a public issue.
 
-### Wiki and discussions
+### GitHub's wiki tab and discussions
 
-- **Wiki**: keep enabled only if it is used. Otherwise it hosts stale hand-written docs that
-  contradict `docs/` — this project already keeps its real documentation in the repository, so the
-  wiki is optional.
+- **GitHub's wiki tab is not this project's wiki.** `wiki_graph` and `wiki_lint` read `wiki/` in a
+  workspace: pages committed to the repository, so a page is a diff a reviewer sees. GitHub's wiki
+  is a separate page tree it hosts, with no index and no lint, sharing only the name.
+- **Keep GitHub's wiki enabled only if it is used.** Unused, it hosts stale hand-written docs that
+  contradict `docs/` — this project keeps its real documentation in the repository, so the tab is
+  optional, and an empty tab under the same name as a feature is one more thing to explain.
 - **Discussions**: enable for questions and usage help, so issues stay for defects and proposals.
   Add a short "Q&A" category and a "Show and tell" category; do not enable announcements for a
   single-maintainer project.
