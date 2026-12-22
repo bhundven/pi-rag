@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Three deliberate choices, each measured or read back rather than assumed. (1) ignorePaths repeats Renovate's default list minus **/test/** and **/tests/**, because the e2e Dockerfiles live there and docs/SPEC.md §7 relies on their base images staying current: without it Renovate extracts 9 package files and 40 dependencies, with it 12 and 43. (2) prConcurrentLimit is 5 and prHourlyLimit 2: every dependency PR runs the whole gate, and open PRs are work for Renovate too — a busy main means rebases, and a large queue means rate limits. (3) rebaseWhen is 'conflicted' rather than 'behind-base-branch', because branch protection does not require an up-to-date branch (required_status_checks.strict is false), so rebasing every open PR on every push to main buys nothing.",
+  "description": "Everything Renovate can update arrives as a normal PR; CI is the check, so nothing waits for a dashboard tick. Three rules keep a PR attributable: the tree-sitter pair moves as one group (a grammar whose ABI predates the loader fails at load, and the skeleton tests catch it), the TypeScript toolchain as a second, runtime dependencies as a third. The single exception is `docker.io/library/fedora`, capped at `<46` because a numbered fedora tag can be rawhide and no test can see that. ignorePaths repeats Renovate's default list minus **/test/** and **/tests/**, because the e2e Dockerfiles live there: 9 package files / 40 dependencies without it, 12 / 43 with. prConcurrentLimit 5 and prHourlyLimit 2 because each PR runs the whole gate; rebaseWhen conflicted because branch protection does not require an up-to-date branch.",
   "extends": ["config:recommended", ":semanticCommits", "group:allNonMajor"],
   "prConcurrentLimit": 5,
   "prHourlyLimit": 2,
@@ -19,20 +19,17 @@
     {
       "description": "The budget is three runtime dependencies (docs/SPEC.md §2), so a new one is a decision, not an upgrade, and a bump waits for approval. Grouped separately from `group:allNonMajor` because an approval-gated member drags its whole group into Pending Approval — and placed *before* the tree-sitter rule so the pair below keeps its own group, since a later rule wins.",
       "matchDepTypes": ["dependencies"],
-      "dependencyDashboardApproval": true,
       "groupName": "runtime dependencies"
     },
     {
       "description": "The loader and its grammars are one measured pair (`web-tree-sitter` 0.27.3 + `@vscode/tree-sitter-wasm` 0.3.1, grammar ABI 14-15). A grammar whose ABI predates the loader fails at load, not at install, so a bump of one without the other would silently turn every outline into the regex fallback.",
       "matchPackageNames": ["web-tree-sitter", "@vscode/tree-sitter-wasm"],
-      "groupName": "tree-sitter (runtime pair)",
-      "dependencyDashboardApproval": true
+      "groupName": "tree-sitter (runtime pair)"
     },
     {
       "description": "TypeScript 7 is the native port and moves fast; a minor can change what `oxlint --type-aware` reports. The linter and its type-aware addon follow it, so all three move together and majors *and* minors are approved deliberately. They are grouped separately from `group:allNonMajor` on purpose: an approval-gated member drags its whole group into Pending Approval, so keeping them here is what lets routine updates (katex, hadolint) open by themselves.",
       "matchPackageNames": ["typescript", "oxlint", "oxlint-tsgolint"],
       "matchUpdateTypes": ["major", "minor"],
-      "dependencyDashboardApproval": true,
       "groupName": "typescript toolchain"
     },
     {
@@ -41,10 +38,9 @@
       "groupName": "system linters"
     },
     {
-      "description": "A numbered tag is not proof of a release. Measured 2026-12-22: fedora:46 and fedora:rawhide carried the same amd64 manifest digest (sha256:a7a36d48e90f...), so 46 was the development branch while `latest` matched 45. The base image tag is the e2e stack's reproducibility pin (docs/SPEC.md §7), so a major bump waits on the dashboard, where the release can be confirmed before anyone clicks. Python does not have this shape: it publishes pre-releases as `3.15-rc-alpine`, a distinct tag Renovate skips.",
-      "matchDatasources": ["docker"],
-      "matchUpdateTypes": ["major"],
-      "dependencyDashboardApproval": true
+      "description": "A numbered tag is not proof of a release. Measured 2026-12-22: fedora:46 and fedora:rawhide carried the same amd64 manifest digest (sha256:a7a36d48e90f...), while `latest` matched 45 — so 46 was the development branch under a release-looking tag. No linter or test can see that, so the image is capped rather than offered: raise this ceiling by hand when Fedora 46 is a real release. Docker majors elsewhere stay automatic — python publishes pre-releases as a distinct `3.15-rc-alpine` tag, so `3.15-alpine` is never a development branch.",
+      "matchPackageNames": ["docker.io/library/fedora"],
+      "allowedVersions": "<46"
     }
   ],
   "customManagers": [
