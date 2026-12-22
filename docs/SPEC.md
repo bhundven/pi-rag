@@ -931,6 +931,13 @@ matches its recorded hash in that state, so a content comparison would do no wor
 would return nothing while the pass reported "nothing changed". The indexer now opens the store before
 deciding what to do, which is what makes both this and the keyword check possible.
 
+**Every number here is reproducible by a command, or it would not be worth quoting.** `npm run
+bench:store` produces index time, query latency, footprint, recall@3/@5 and MRR, and records the missing
+package in the row of any candidate that is not installed; `npm run bench:store:ops` produces the
+operational rows — crash safety, read during a write pass, and whether the store can prefilter
+`pathHints`. The harness is kept for exactly this reason: re-deciding the store should be a command plus
+one `npm i --no-save`, not an archaeology exercise, and a table whose rows cannot be re-taken is prose.
+
 **Re-decide when a real corpus exceeds ~10⁴ chunks and p95 approaches the interactive budget.** At
 9,359 chunks the exact scan used 1% of it; the number that would change this is p95 in the hundreds of
 milliseconds, and `npm run bench:store` is the command that would show it.
