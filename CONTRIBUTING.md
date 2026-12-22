@@ -56,8 +56,8 @@ everyone can read.
 ## Tests
 
 - `npm test` — unit
-- `npm run test:pi` — the real CLI against the real extension (issue #33: the script does not exist
-  yet)
+- `npm run test:pi` — the real CLI against the real extension, with a stub provider and assertions on
+  the session file: the only layer that sees what pi does with a tool's return value
 - `npm run test:e2e` — the container stack; see [`test/e2e/README.md`](test/e2e/README.md) (issue #32)
 
 If you add a file type, add its linter in the same commit. If you add a claim about performance or

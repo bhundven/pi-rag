@@ -692,7 +692,7 @@ Two layers, same commands, so a local failure predicts a CI failure:
 | lint: yaml | `actionlint` + `yamllint .github/` | same |
 | format | `prettier --check` on code and config | same |
 | unit | `vitest --run` | same, node matrix |
-| pi harness | `test:pi` (#33) | same |
+| pi harness | `test:pi` | same |
 | e2e | `test:e2e` (stub profile, #32) | same, no GPU |
 | security | `scripts/codeql-local.sh` (#34 — missing) | `github/codeql-action`, `security-and-quality` |
 
@@ -1373,7 +1373,7 @@ definition of done and the current state. The numbers below are issue numbers.
   `recall@5 0.88 -> 0.92 (+0.04)`, with **lost cases named** — a change that gains four and loses a
   different four is not an improvement, and an average hides exactly that.
 - The gate exits non-zero when recall drops below the threshold the set declares.
-- `npm run test:pi` passes against the real CLI and runs inside `npm run check` (#33).
+- `npm run test:pi` passes against the real CLI and runs inside `npm run check`.
 - `npm run check` passes locally: typecheck, every linter in the table (§8), unit, pi harness,
   e2e (stub profile), codeql. **The same commands run in CI** — a local pass predicts a CI pass.
 - Every file type in the repository has a linter, and adding a new file type adds its linter in the

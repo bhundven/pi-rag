@@ -17,12 +17,13 @@
     "lint:md": "markdownlint-cli2",
     "format": "prettier --check \"**/*.{json,yaml,yml,ts}\"",
     "test": "vitest --run",
-    "check": "npm run typecheck && npm run lint && npm run lint:md && npm run format && npm test && npm run build && npm run package:verify",
+    "check": "npm run typecheck && npm run lint && npm run lint:md && npm run format && npm test && npm run build && npm run test:pi && npm run package:verify",
     "build": "tsc -p tsconfig.build.json",
     "prepack": "npm run build",
     "package:verify": "node --experimental-strip-types scripts/verify-package.mts",
     "bench:retrieval": "npm run build && node --experimental-strip-types scripts/bench-retrieval.mts",
-    "bench:store": "npm run build && node --experimental-strip-types scripts/bench-store.mts"
+    "bench:store": "npm run build && node --experimental-strip-types scripts/bench-store.mts",
+    "test:pi": "npm run build && node --experimental-strip-types scripts/test-pi.mts"
   },
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "1.11.0",
