@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   rmSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -19,6 +20,7 @@ import {
 import {
   IndexerError,
   indexWorkspace,
+  readManifest,
   type IndexOptions,
 } from "../src/indexer/index.js";
 import { openStore } from "../src/store/index.js";
@@ -131,6 +133,29 @@ describe("the indexer", () => {
     // Ignored by `.gitignore`, resolved by git itself rather than a list of directory names.
     expect(store.keywordSearch("gamma", 5)).toEqual([]);
     store.close();
+  });
+
+  it("writes where index.dir says, so a search reads the same index", async () => {
+    // A setting that is validated and reported while the indexer writes elsewhere is the
+    // `rerank.*` trap (§4): the search side cannot even detect it, and reports "nothing is
+    // indexed" for a workspace that has an index.
+    write("src/a.ts", "export const alpha = 1;\n");
+    stage("src/a.ts");
+
+    await indexWorkspace({ ...options(), indexDir: "build/index" });
+
+    const there = await openStore(join(root, "build", "index", "store.db"), {
+      dimension: DIMENSION,
+    });
+    expect(there.keywordSearch("alpha", 5).map((hit) => hit.path)).toEqual([
+      "src/a.ts",
+    ]);
+    there.close();
+    expect(
+      readManifest(join(root, "build", "index", "manifest.json")).files,
+    ).toHaveProperty(["src/a.ts"]);
+    // And not in the derived directory.
+    expect(() => statSync(join(root, ".pi", "pi-rag", "store.db"))).toThrow();
   });
 
   it("does no work when nothing changed, by content hash", async () => {

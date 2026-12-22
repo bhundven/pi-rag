@@ -19,7 +19,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 
 import { chunk, type ChunkOptions } from "../chunk/index.js";
 import {
@@ -54,15 +54,31 @@ export {
 /** Where the store and its manifest live, relative to the workspace root. Derived, never configured. */
 export const STATE_DIR = join(".pi", "pi-rag");
 
+/**
+ * The directory holding the store and the manifest.
+ *
+ * `index.dir` is a setting a user applies, not one that is validated and reported while the indexer
+ * quietly writes elsewhere — the `rerank.*` trap §4 forbids, and a trap the search side cannot even
+ * detect: a tool reading a different directory than the indexer wrote says "nothing is indexed yet"
+ * and looks like a working tool with an empty workspace. Unset derives `<root>/.pi/pi-rag`; a relative
+ * value is resolved against the workspace root, and an absolute one is used as written.
+ */
+export function stateDir(root: string, indexDir = ""): string {
+  if (indexDir === "") return join(root, STATE_DIR);
+  return isAbsolute(indexDir) ? indexDir : resolve(root, indexDir);
+}
+
 export interface IndexOptions {
   /** Workspace root: the directory git is asked about. */
   readonly root: string;
   readonly client: EmbeddingsClient;
   readonly chunking: ChunkOptions;
   readonly corpus: CorpusOptions;
-  /** Override for tests; the default is `<root>/.pi/pi-rag/store.db`. */
+  /** `index.dir`; unset derives `<root>/.pi/pi-rag`. Resolved by `stateDir`. */
+  readonly indexDir?: string;
+  /** Override for tests; the default is `<stateDir>/store.db`. */
   readonly storePath?: string;
-  /** Override for tests; the default is `<root>/.pi/pi-rag/manifest.json`. */
+  /** Override for tests; the default is `<stateDir>/manifest.json`. */
   readonly manifestPath?: string;
   /** Chunks held in memory per pass. A failure then names a bounded set of files, not the whole run. */
   readonly passSize?: number;
@@ -131,9 +147,9 @@ export async function indexWorkspace(
   options: IndexOptions,
 ): Promise<IndexReport> {
   const { root, client, chunking, corpus } = options;
-  const storePath = options.storePath ?? join(root, STATE_DIR, "store.db");
-  const manifestPath =
-    options.manifestPath ?? join(root, STATE_DIR, "manifest.json");
+  const state = stateDir(root, options.indexDir);
+  const storePath = options.storePath ?? join(state, "store.db");
+  const manifestPath = options.manifestPath ?? join(state, "manifest.json");
   const passSize = options.passSize ?? 512;
 
   // The watermark is taken before anything is read: a file written after this instant may not be in the

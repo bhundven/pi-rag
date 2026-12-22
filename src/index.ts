@@ -55,12 +55,51 @@ export {
   IndexerError,
   indexWorkspace,
   listCandidateFiles,
+  stateDir,
   STATE_DIR,
   type IndexOptions,
   type IndexProgress,
   type IndexReport,
   type IndexerErrorCode,
 } from "./indexer/index.js";
+
+export {
+  rankable,
+  searchOptionsFrom,
+  type SearchOptions,
+} from "./search/index.js";
+
+export {
+  matchesScope,
+  retrieve,
+  type Retrieval,
+  type RetrievalOptions,
+  type Scope,
+} from "./search/retrieval.js";
+
+export {
+  DEFAULT_K,
+  formatHit,
+  MAX_K,
+  semanticSearch,
+  staleNotice,
+  type SemanticHit,
+  type SemanticSearchDetails,
+  type SemanticSearchOptions,
+  type SemanticSearchResult,
+} from "./search/semantic.js";
+
+export {
+  extensionOf,
+  isCorpusExcluded,
+  isTestFile,
+  languageFromHint,
+  languageOf,
+  LANGUAGES,
+  LANGUAGE_BY_EXTENSION,
+  scopeNotice,
+  type CorpusOptions,
+} from "./corpus/index.js";
 
 export {
   StoreError,

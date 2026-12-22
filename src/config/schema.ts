@@ -170,6 +170,15 @@ export const KEYS: readonly KeySpec[] = [
     summary:
       "Where the index is written; unset derives it from the project, never from the machine",
   },
+  {
+    path: "index.freshness",
+    type: "string",
+    oneOf: ["check", "off"],
+    fallback: "check",
+    env: "PI_RAG_INDEX_FRESHNESS",
+    summary:
+      "`check` stats the indexed files before a search and says what changed; `off` skips it, which costs 264 ms per search on a 96k-file tree and risks a stale answer that says nothing",
+  },
 ];
 
 /** Look a key up by its dotted path. */
