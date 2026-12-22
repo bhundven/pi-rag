@@ -204,8 +204,9 @@ could not run the store it is meant to test, only the parts of the tool that do 
 image was first chosen when four store candidates were being compared, three of them also
 glibc-only; the store is decided now and the others are no longer installed, but the constraint is
 unchanged.) The release is **pinned** rather than `latest`: a floating base tag rolls forward with no
-commit and no review, and a number would silently come from a stack nobody chose. Dependabot's docker
-ecosystem bumps it as a reviewed change.
+commit and no review, and a number would silently come from a stack nobody chose. Renovate's
+`dockerfile` manager bumps it as a reviewed change (`renovate.json`), and a major bump waits on its
+dashboard — the next Fedora number can be rawhide under a release-looking tag.
 
 Node 26 is not in Fedora's repositories, so the image takes the official tarball and verifies it
 against the published `SHASUMS256.txt`; `libatomic` and `libstdc++` are installed explicitly because

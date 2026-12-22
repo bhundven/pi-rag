@@ -575,8 +575,11 @@ Deliberately fake the *vectors*; do not fake the *protocol*.
 - **No network egress except the declared endpoints.** The only tool that may leave the machine is
   `describe_image`, and it must ask first — assert that in a test.
 - **The base image tag is the environment pin.** Digests are stricter but go stale silently; a
-  monthly Dependabot update on the `docker` ecosystem keeps the tag current *and reviewed*, which is
-  the better trade for a stack that must track security fixes.
+  reviewed Renovate PR on the `dockerfile` manager keeps the tag current *and reviewed*, which is the
+  better trade for a stack that must track security fixes. A **major** bump is not automatic: the next
+  Fedora number can be the development branch under a release-looking tag — measured, `fedora:46` and
+  `fedora:rawhide` carry the same manifest digest while `latest` matches `45` — so it waits on the
+  Dependency Dashboard.
 - **The container must not need `/dev/dri`.** If the client needs a GPU, the design is wrong.
 
 ### The harness is also the experiment bench
@@ -808,8 +811,9 @@ dependencies carry the toolchain and the benchmarks.
 
 `npm audit` counts **2 moderate** entries for **one** advisory: node-semver's ReDoS in range parsing,
 reached through `@earendil-works/pi-coding-agent`. It is dev-only and `files` ships `dist` and the
-changelog, so it never reaches the published package. Dependabot watches it; do not run `npm audit fix
---force`, which upgrades across a major version to silence it.
+changelog, so it never reaches the published package. Renovate surfaces it, and GitHub's Dependabot
+alerts stay enabled for the same reason; do not run `npm audit fix --force`, which upgrades across a
+major version to silence it.
 
 ### Toolchain on the reference machine
 
@@ -1162,7 +1166,18 @@ with a different suite reports clean on code CI rejects.
 **Dependency review** — `actions/dependency-review-action` on pull requests, against the committed
 lockfile.
 
-**Dependabot** — `.github/dependabot.yml`, npm and GitHub Actions, grouped monthly.
+**Renovate** — `renovate.json`: npm, GitHub Actions, `dockerfile` and `docker-compose`, plus regex
+managers over the tool versions pinned in `.github/workflows/check.yml`, so the pin and §8's table move
+together. Non-major updates group into one PR; at most **5 open** and **2 an hour**, because each one
+runs the whole gate and an open PR is rebase work for Renovate too. `rebaseWhen: conflicted` rather than
+behind-base-branch, since branch protection does not require an up-to-date branch. Four things wait on
+the Dependency Dashboard instead of arriving on their own: the `web-tree-sitter` /
+`@vscode/tree-sitter-wasm` pair, TypeScript and `oxlint` majors **and** minors, any new runtime
+dependency, and any docker major (see §7's `fedora:46` measurement).
+
+**Dependabot's updater is gone; its alerts are not.** `.github/dependabot.yml` was removed when
+Renovate took over (#113), while *Dependabot alerts* and *Dependabot security updates* above stay
+enabled: they feed the security tab, and Renovate does not replace them.
 
 **The bootstrap phase is over, and its failures are history, not current defects.** Until
 `package.json` and a lockfile landed, no PR could merge — `check` failed at `actions/setup-node` on the
