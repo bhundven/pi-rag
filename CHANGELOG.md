@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.6.0 (2026-12-22)
+
+## What's Changed
+* feat(gate): run the four CI linters locally, and fail when the two lists diverge by @bhundven in https://github.com/bhundven/pi-rag/pull/110
+* ci(gate): run the gate from a pre-commit hook, one hook per gate by @bhundven in https://github.com/bhundven/pi-rag/pull/112
+* chore(deps): configure Renovate before the app is installed by @bhundven in https://github.com/bhundven/pi-rag/pull/114
+* fix(deps): un-ignore test/ so Renovate sees the e2e Dockerfiles by @bhundven in https://github.com/bhundven/pi-rag/pull/117
+* chore(deps): group non-major updates, and cap the PRs Renovate may open by @bhundven in https://github.com/bhundven/pi-rag/pull/118
+* fix(deps): hold docker major bumps for approval, because fedora:46 is rawhide by @bhundven in https://github.com/bhundven/pi-rag/pull/119
+* chore(deps): let Renovate open PRs itself, cap the queue at five, retire Dependabot by @bhundven in https://github.com/bhundven/pi-rag/pull/120
+* chore(deps): update dependency hadolint/hadolint to v2.17.0 by @renovate[bot] in https://github.com/bhundven/pi-rag/pull/121
+* fix(deps): keep approval-gated packages out of the routine update group by @bhundven in https://github.com/bhundven/pi-rag/pull/122
+* chore(deps): open every dependency PR automatically, and cap fedora by name by @bhundven in https://github.com/bhundven/pi-rag/pull/124
+* chore(deps): update dependency katex to ^0.19.0 by @renovate[bot] in https://github.com/bhundven/pi-rag/pull/123
+* chore(deps): update dependency oxlint to v1.99.0 by @renovate[bot] in https://github.com/bhundven/pi-rag/pull/125
+* fix(gate): typecheck scripts/, where 24 errors and a broken command were hiding by @bhundven in https://github.com/bhundven/pi-rag/pull/127
+* docs(agents): make elapsed time a measurement, because I got it wrong twice by @bhundven in https://github.com/bhundven/pi-rag/pull/128
+
+## New Contributors
+* @renovate[bot] made their first contribution in https://github.com/bhundven/pi-rag/pull/121
+
+**Full Changelog**: https://github.com/bhundven/pi-rag/compare/v0.5.0...v0.6.0
+
 ## 0.5.0 (2026-12-22)
 
 ## What's Changed
