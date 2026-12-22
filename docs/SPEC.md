@@ -1238,7 +1238,7 @@ Exercised end to end on 2026-12-21, `v0.1.0` being the first:
 | step | result |
 |---|---|
 | PR opened by release-please | version `0.1.0`, changelog, manifest and both version fields bumped together |
-| branch name | must carry `--components--<component>` — a release PR whose branch lacks it is silently un-releasable (see below) |
+| branch name | `release-please--branches--main--components--pi-rag`; a component-less branch is silently un-releasable (see below) |
 | its checks | `check`, `CodeQL`, `analyze`, `review` — all ran **unattended** with `RELEASE_PLEASE_TOKEN` |
 | squash merge | `chore(release): 0.1.0` with a body stating why the bootstrap release carries no feature |
 | tag and release | tag `v0.1.0` on the release commit; the release object itself was created later, by hand |
@@ -1252,18 +1252,30 @@ What went wrong at creation, and the two guards that now make it loud, is the ne
 Three findings, all read out of the log of run 50903515993 and the source at release-please 17.3/17.13.
 The order matters: the error everyone saw was the **last** step in the chain, not the cause.
 
-**1. The cause: a release PR whose branch lacks the component can never be released.**
-`Strategy.buildRelease()` (`strategies/base.js:380-399`) compares the *branch* component with the
-configured branch component and returns early on a mismatch, logging
-`PR component: undefined does not match configured component: pi-rag`. #12 and #82 were created by
-release-please 17.3 as `release-please--branches--main`; the configured branch component is `pi-rag`
-(derived from the `package.json` name, since `include-component-in-tag: false` leaves the *tag* without
-it), so phase 1 built the release, discarded it, and created no tag. An earlier revision of #80 called
-that warning cosmetic. It was not: it is the reason no release was ever created by the automation.
+**1. The cause: `separate-pull-requests: false` sent the release PR through a path that drops the
+component, and the release was then discarded.** Three readings were needed to get here; the first two
+were wrong and are kept because they are the obvious ones.
 
-`BranchName.getComponent()` is present in the names 17.13 emits — `release-please--branches--main--components--pi-rag`
-— so the fix is that a release PR must be one release-please *opened*, never hand-made and never
-renamed. #82 was closed and recreated for that reason.
+- `separate-pull-requests: false` was an explicit override of release-please's default for a
+  one-package repository. It routes the PR through the **`Merge` plugin**, which sets `headRefName` to
+  `BranchName.ofTargetBranch(targetBranch)` (`plugins/merge.js:81`) — so the branch is always
+  `release-please--branches--main` — and flattens the body to **one release block with no component**.
+- `Strategy.buildRelease()` (`strategies/base.js:380-399`) treats exactly that shape as a *standalone*
+  release PR and requires the branch's component to equal `getBranchComponent()`, which is
+  `normalizeComponent(packageName)` = `pi-rag` for `@bhundven/pi-rag`. `undefined !== 'pi-rag'`, so the
+  release was built, logged `PR component: undefined does not match configured component: pi-rag`, and
+  thrown away. No release, no tag — and then point 2's 422, which is the error everyone saw.
+- The fix is to **stop overriding the default**: `separate-pull-requests: true` keeps the PR on the
+  component-bearing branch (`release-please--branches--main--components--pi-rag`) and keeps its
+  component metadata, so the standalone check is not taken at all. `"component": "pi-rag"` is declared
+  too, so branch naming is not derived from `package.json`; `include-component-in-tag: false` keeps
+  `getComponent()` empty and therefore the tag `v<version>` and the existing tags discoverable.
+
+Measured, not inferred: with the same config, release-please **17.3.0 and 17.13.1 both** produced
+`release-please--branches--main`, and declaring `component` alone did **not** change the branch — the
+`Merge` plugin renames it regardless. So the two earlier claims in #80 and in the first revision of this
+section — that the warning was cosmetic, and that the action version named branches with the component —
+are both wrong, and the version pin was never the fix (it is still worth having, for the other reasons).
 
 **2. The symptom: `changelog-type: github` needs a tag that now always exists.**
 With that setting, notes are a REST call: `GitHubChangelogNotes.buildNotes()` invokes
