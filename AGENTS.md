@@ -72,6 +72,11 @@ not the prose.
    the same change, and when the claim is about model work it also records the evidence that the
    model ran — endpoint, model, and the GPU load that proves it. If it cannot be measured, record it
    as an open question.
+   **Elapsed time is a measurement too.** "For weeks", "long-standing", "months ago" are impressions,
+   and this repository is young enough that they are usually false: a bug that sat "for weeks" in fact
+   sat nine hours, in a repository twenty hours old. Every duration comes from `git log --date=iso`
+   (or `gh api … .created_at`, an issue's `closedAt`); if the phrase arrives before the timestamp does,
+   that is the signal to run the command.
 6. **Conventional Commits, small and blunt.** One concern per commit. PR text says what changed and
    why — nothing else.
 7. **Never `git reset --hard`.** It is not a way to revert or fix a change; it is how state is lost.
