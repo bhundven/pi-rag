@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { resolveConfig } from "../src/config/index.js";
+import { CONFIG_FILE, configFor, resolveConfig } from "../src/config/index.js";
 import type {
   EmbeddingsClient,
   EmbeddingsClientOptions,
@@ -38,14 +38,34 @@ const DIMENSION = 2;
 const QUERY_VECTOR = [1, 0];
 
 let root: string;
+let savedEnv: Record<string, string | undefined>;
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "pi-rag-semantic-"));
+  // The suite must not inherit a developer's PI_RAG_* settings: an unknown one is an error, and a
+  // known one would change which branch the tool takes when the config is resolved from the workspace.
+  savedEnv = {};
+  for (const name of Object.keys(process.env)) {
+    if (name.startsWith("PI_RAG_")) {
+      savedEnv[name] = process.env[name];
+      delete process.env[name];
+    }
+  }
 });
 
 afterEach(() => {
   rmSync(root, { recursive: true, force: true });
+  for (const name of Object.keys(process.env))
+    if (name.startsWith("PI_RAG_") && !(name in savedEnv))
+      delete process.env[name];
+  for (const [name, value] of Object.entries(savedEnv))
+    if (value !== undefined) process.env[name] = value;
 });
+
+function writeSettings(values: unknown): void {
+  mkdirSync(dirname(join(root, CONFIG_FILE)), { recursive: true });
+  writeFileSync(join(root, CONFIG_FILE), JSON.stringify(values, null, 2));
+}
 
 /** What the model reads. pi's result has one text block; asserting that here keeps the tests about wording. */
 function text(answer: SemanticSearchResult): string {
@@ -368,6 +388,50 @@ describe("search_semantic", () => {
     expect(empty.details.kind).toBe("results");
     expect(empty.details.hits).toEqual([]);
     expect(text(empty)).toContain("asked for 5, found 0");
+  });
+});
+
+describe("the workspace's settings", () => {
+  it("resolves them from .pi/pi-rag.json, with the file winning over the environment", async () => {
+    await seed(["src/a.ts"]);
+    writeSettings({
+      embed: { baseUrl: "http://127.0.0.1:1/v1", model: "from-file" },
+    });
+    process.env["PI_RAG_EMBED_MODEL"] = "from-env";
+
+    const config = configFor(root);
+    expect(config.values["embed.baseUrl"]).toBe("http://127.0.0.1:1/v1");
+    expect(config.values["embed.model"]).toBe("from-file");
+    expect(config.sources["embed.model"]).toBe("file");
+
+    // The tool resolves the same file when it is not handed a configuration, so this is the path a
+    // real call takes rather than a second wiring only the test can reach. Reaching a result at all
+    // is the assertion: with no endpoint in the configuration the tool stops at `no-endpoint`, so the
+    // only way to `results` is that the file's values were read and used.
+    const answer = await semanticSearch({
+      root,
+      query: "the parser",
+      client: fakeClient(),
+    });
+    expect(answer.details.kind).toBe("results");
+    expect(answer.details.hits).toHaveLength(1);
+  });
+
+  it("treats a broken settings file as the user's error, naming the key", async () => {
+    // A configuration that quietly ignores what it says is the `rerank.*` trap §4 records, so an
+    // unknown key is an error and never a fall-back to defaults.
+    await seed(["src/a.ts"]);
+    writeSettings({ "index.freshness": "sometimes" });
+
+    const answer = await semanticSearch({
+      root,
+      query: "the parser",
+      client: fakeClient(),
+    });
+    expect(answer.isError).toBe(true);
+    expect(answer.details.kind).toBe("invalid-config");
+    expect(answer.content[0]?.text).toContain("index.freshness");
+    expect(answer.content[0]?.text).toContain("nothing was searched");
   });
 });
 
