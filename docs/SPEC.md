@@ -921,7 +921,7 @@ index can be rebuilt without touching the embedder. The store records a schema v
 keyword row count with the chunk count at every open, and runs FTS5's `integrity-check` when asked —
 the only check that notices damage which leaves the row count unchanged. A disagreement rebuilds the
 index in one transaction and reports the sentence a user reads; a schema newer than this build is
-refused by name rather than misread. Measured by `scripts/measure-store-open.mts` and recorded in
+refused by name rather than misread. Measured by `npm run measure:store-open` and recorded in
 [`bench/README.md`](../bench/README.md): 1.06 ms to open and check 10,000 chunks, 7.89 ms with the
 integrity check, 26 ms to rebuild. That is also why `search_semantic` opens the store per call instead
 of keeping a handle: 0.08% of §6's interactive budget is not worth a lifetime question.
@@ -930,6 +930,13 @@ of keeping a handle: 0.08% of §6's interactive budget is not worth a lifetime q
 matches its recorded hash in that state, so a content comparison would do no work and every search
 would return nothing while the pass reported "nothing changed". The indexer now opens the store before
 deciding what to do, which is what makes both this and the keyword check possible.
+
+**Every number here is reproducible by a command, or it would not be worth quoting.** `npm run
+bench:store` produces index time, query latency, footprint, recall@3/@5 and MRR, and records the missing
+package in the row of any candidate that is not installed; `npm run bench:store:ops` produces the
+operational rows — crash safety, read during a write pass, and whether the store can prefilter
+`pathHints`. The harness is kept for exactly this reason: re-deciding the store should be a command plus
+one `npm i --no-save`, not an archaeology exercise, and a table whose rows cannot be re-taken is prose.
 
 **Re-decide when a real corpus exceeds ~10⁴ chunks and p95 approaches the interactive budget.** At
 9,359 chunks the exact scan used 1% of it; the number that would change this is p95 in the hundreds of

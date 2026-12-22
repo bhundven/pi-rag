@@ -199,11 +199,13 @@ container's `/workspace` is a fresh tmpfs and the host checkout is never mounted
 that corrupts its workspace has corrupted nothing.
 
 **The client image is Fedora (`fedora:45`), not Alpine, and that is a measurement decision.** The
-store candidates are native modules: at the time of writing `sqlite-vec` and
-`@tursodatabase/database` ship no musl build, so an Alpine harness can only ever test one of the four.
-The release is **pinned** rather than `latest`: a floating base tag rolls forward with no commit and no
-review, and a number would silently come from a stack nobody chose. Dependabot's docker ecosystem
-bumps it as a reviewed change.
+store this package ships is a native module — `sqlite-vec` has no musl build — so an Alpine harness
+could not run the store it is meant to test, only the parts of the tool that do not touch it. (The
+image was first chosen when four store candidates were being compared, three of them also
+glibc-only; the store is decided now and the others are no longer installed, but the constraint is
+unchanged.) The release is **pinned** rather than `latest`: a floating base tag rolls forward with no
+commit and no review, and a number would silently come from a stack nobody chose. Dependabot's docker
+ecosystem bumps it as a reviewed change.
 
 Node 26 is not in Fedora's repositories, so the image takes the official tarball and verifies it
 against the published `SHASUMS256.txt`; `libatomic` and `libstdc++` are installed explicitly because
