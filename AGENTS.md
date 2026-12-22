@@ -56,7 +56,12 @@ not the prose.
    still a PR. A CI fix does **not** reach an open PR, which runs the workflow from its own head
    commit: after fixing CI, `gh pr update-branch <n>` the open PRs.
 2. **`npm run check` before every commit**, and it must pass on its own so a bisect stays meaningful.
-   It runs every linter, the tests, the build and the package check.
+   It runs every linter, the tests, the build and the package check; the `pre-commit` hook in
+   `.pre-commit-config.yaml` runs it, so the rule is a mechanism rather than a memory. That config
+   holds **one hook per gate** — `npm run check`, and `npm run codeql` before a push that touches
+   source — never one per linter: a linter list there would be a third copy of the gate, and
+   `test/gate.test.ts` fails if a hook stops calling an npm script. `--no-verify` is for work in
+   progress; the hook is what makes a merged commit's green mean something.
 3. **Every file type has a linter**, added in the same commit as the file type. Commit the config;
    never lint with a tool's defaults.
 4. **Ask before adding a tool or dependency.** Three runtime dependencies maximum; developer tools

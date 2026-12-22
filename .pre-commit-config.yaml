@@ -1,0 +1,25 @@
+# One hook per gate, not one hook per linter.
+#
+# `npm run check` already runs markdownlint, shellcheck, hadolint, actionlint, yamllint, oxlint,
+# prettier, tsc, vitest, the build, the pi harness and `package:verify`. Listing them again here would
+# be a third copy of that list — outside `test/gate.test.ts`, which is what keeps the local gate and
+# `.github/workflows/check.yml` equal (#34). That test asserts every `entry:` below calls an npm
+# script, so this file cannot grow a linter list by accretion (#109).
+repos:
+  - repo: local
+    hooks:
+      - id: gate
+        name: npm run check
+        entry: npm run check
+        language: system
+        pass_filenames: false
+        always_run: true
+      # CodeQL is deliberately outside `check` — it builds a database — so it runs before a push
+      # that touches source, which is the rule in AGENTS.md and CONTRIBUTING.md.
+      - id: codeql
+        name: npm run codeql
+        entry: npm run codeql
+        language: system
+        pass_filenames: false
+        files: ^(src|scripts|bench|test|\.github)/.*\.(ts|mts|yml|yaml)$
+        stages: [pre-push]

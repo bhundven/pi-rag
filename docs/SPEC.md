@@ -761,6 +761,13 @@ two sides run one text; and it added the test that fails when the lists diverge,
 cannot notice and a test can. A dash in the table is therefore a gap someone declared, not one nobody
 saw.
 
+**A commit cannot skip the gate.** `.pre-commit-config.yaml` runs `npm run check` on commit and
+`npm run codeql` on a push that touches source, so the rule above is enforced rather than remembered.
+It holds **one hook per gate, never one per linter**: a linter list there would be a third copy of the
+gate, and `test/gate.test.ts` fails if a hook stops calling an npm script (#109). `--no-verify` is the
+escape for work in progress, which costs nothing because squash-merge means only merged commits carry
+the guarantee.
+
 **The CodeQL suite matters.** CI runs `security-and-quality` on `javascript-typescript`. A bare
 `codeql database create` defaults to `code-scanning.qls`, which omits medium-precision queries
 including `js/file-system-race` — so a local run with the wrong suite reports "0 findings" on code
@@ -820,6 +827,7 @@ do not count against the three-dependency budget:
 | `actionlint` | 1.7.12 |
 | `shellcheck` | installed |
 | `codeql` | 2.27.7 |
+| `pre-commit` | 4.7.0 (`pip3 install --user pre-commit`) — runs the gate on commit |
 | `gh`, `git` | current |
 
 ### Lint every file type, not just TypeScript
