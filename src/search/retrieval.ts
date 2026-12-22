@@ -129,11 +129,13 @@ interface PreparedScope {
 }
 
 function normalizePathHint(hint: string): string {
-  return hint
-    .trim()
-    .replace(/\\/gu, "/")
-    .replace(/^\.\//u, "")
-    .replace(/\/+$/u, "");
+  const unified = hint.trim().replaceAll("\\", "/");
+  const withoutDot = unified.startsWith("./") ? unified.slice(2) : unified;
+  // Trailing separators are stripped by index rather than by `/+$`: a regex anchored with a quantifier
+  // on a user-supplied string is the polynomial-ReDoS shape CodeQL flags, and a loop cannot backtrack.
+  let end = withoutDot.length;
+  while (end > 0 && withoutDot[end - 1] === "/") end -= 1;
+  return withoutDot.slice(0, end);
 }
 
 function normalizeExtension(hint: string): string {

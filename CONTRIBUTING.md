@@ -59,6 +59,10 @@ everyone can read.
 - `npm run test:pi` — the real CLI against the real extension, with a stub provider and assertions on
   the session file: the only layer that sees what pi does with a tool's return value
 - `npm run test:e2e` — the container stack; see [`test/e2e/README.md`](test/e2e/README.md) (issue #32)
+- `npm run codeql` — CodeQL with the **same suite CI runs** (`security-and-quality`), on the working
+  tree. Not part of `npm run check` because it builds a database and takes a minute or two; **run it
+  before pushing a change that touches source**, so a finding is a local failure rather than a security
+  alert someone reads the next day. Needs the CodeQL CLI on `PATH`.
 
 If you add a file type, add its linter in the same commit. If you add a claim about performance or
 ranking, add the measurement.

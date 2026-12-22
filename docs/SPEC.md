@@ -716,7 +716,7 @@ Two layers, same commands, so a local failure predicts a CI failure:
 | unit | `vitest --run` | same, node matrix |
 | pi harness | `test:pi` | same |
 | e2e | `test:e2e` (stub profile, #32) | same, no GPU |
-| security | `scripts/codeql-local.sh` (#34 — missing) | `github/codeql-action`, `security-and-quality` |
+| security | `npm run codeql` — `scripts/codeql-local.sh`, same suite | `github/codeql-action`, `security-and-quality` |
 
 Every gate above is one command that runs identically in both places. A gate that only works in CI
 is not a gate, and a gate that only works locally is not a check.

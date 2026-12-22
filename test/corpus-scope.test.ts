@@ -74,6 +74,26 @@ describe("what counts as an indexed file type", () => {
     expect(isTextFile("crates/cli/src/main.rs")).toBe(true);
   });
 
+  it("classifies a test by its file name in linear time, not by a backtracking regex", () => {
+    // The rule used to be one regex with two unbounded groups, which CodeQL flags as a polynomial ReDoS:
+    // `[^/]+\.(?:test|spec)\.[^/]+$` backtracks quadratically on a name built from repeated `.test.`.
+    // Splitting the name says the same thing and cannot backtrack.
+    expect(isTestFile("chunk.test.ts")).toBe(true);
+    expect(isTestFile("embed.spec.js")).toBe(true);
+    expect(isTestFile("src/deep/path/parser.test.mts")).toBe(true);
+    expect(isTestFile("test_foo.py")).toBe(true);
+    expect(isTestFile("tests/helper.ts")).toBe(true);
+    expect(isTestFile("__tests__/unit.ts")).toBe(true);
+    // A marker with nothing after it is a name, not a test: the extension rule needs a suffix.
+    expect(isTestFile("src/chunk.test")).toBe(false);
+    expect(isTestFile("src/contest.ts")).toBe(false);
+    expect(isTestFile("src/latest.spec")).toBe(false);
+    // The pathological shape that made the regex quadratic: 5,000 repetitions of `.test`. It is a
+    // `.test.` name, so `true` is the correct answer — and the assertion is that it *answers*, since the
+    // split has no quantifier to backtrack. A timer here would be a flaky way to say the same thing.
+    expect(isTestFile(`src/a${".test".repeat(5000)}x`)).toBe(true);
+  });
+
   it("rejects extensionless files, so no golden query may expect one", () => {
     // `.gitignore` was the answer to a query that could never pass, because the
     // file has no extension and the corpus is built from TEXT_FILE.

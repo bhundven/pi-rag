@@ -86,8 +86,11 @@ const LOCKFILE_NAME =
 /** A directory that holds tests, as every ecosystem names one. */
 const TEST_DIR = /(?:^|\/)(?:test|tests|__tests__)(?:\/|$)/u;
 
-/** A test by its file name: `test_foo.py`, `chunk.test.ts`, `embed.spec.js`. */
-const TEST_NAME = /(?:^|\/)(?:test_[^/]+|[^/]+\.(?:test|spec)\.[^/]+)$/u;
+/** The last path segment, without a regex: the file name is what the rules below look at. */
+function baseName(path: string): string {
+  const slash = path.lastIndexOf("/");
+  return slash === -1 ? path : path.slice(slash + 1);
+}
 
 /** Relative to the corpus root. Never corpus: a recorded answer is not an input. */
 export const NEVER_CORPUS = ["bench/baseline.json"] as const;
@@ -181,9 +184,23 @@ export function isTextFile(path: string): boolean {
   return hasTextExtension(path) && !isLockfile(path);
 }
 
-/** True when the path is a test: a test directory, or a `*.test.*` style name. */
+/**
+ * True when the path is a test: a test directory, a `test_` prefix, or a `.test.`/`.spec.` segment.
+ *
+ * Matched by splitting the file name rather than by one combined regex. The regex version —
+ * `(?:^|/)(?:test_[^/]+|[^/]+\.(?:test|spec)\.[^/]+)$` — is the polynomial-ReDoS shape CodeQL flags: two
+ * unbounded `[^/]+` groups with fixed literals between them backtrack quadratically on names built from
+ * repeated `.test.`/`.spec.`. Splitting is linear and says the same thing.
+ */
 export function isTestFile(path: string): boolean {
-  return TEST_DIR.test(path) || TEST_NAME.test(path);
+  if (TEST_DIR.test(path)) return true;
+  const name = baseName(path);
+  if (name.startsWith("test_")) return true;
+  const parts = name.split(".");
+  // The marker must be a segment of its own with something after it: `chunk.test.ts`, not `chunk.test`.
+  for (let index = 1; index < parts.length - 1; index += 1)
+    if (parts[index] === "test" || parts[index] === "spec") return true;
+  return false;
 }
 
 /** The corpus settings, read from the resolved configuration. */
