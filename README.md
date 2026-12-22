@@ -5,7 +5,7 @@ wiki, and a quirk memory — running against local models over an OpenAI-compati
 
 ## Status
 
-Pre-implementation. **What is built, what is next and what is left live in the [issue
+Pre-1.0. **What is built, what is next and what is left live in the [issue
 tracker](https://github.com/bhundven/pi-rag/issues)** — this file does not track it. The build
 specification is [`docs/SPEC.md`](docs/SPEC.md); the end-to-end stack is at [`test/e2e/`](test/e2e/).
 

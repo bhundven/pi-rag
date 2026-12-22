@@ -21,9 +21,11 @@ not the prose.
 | what "done" means for an item | its issue — the public form of the same plan | Issues MCP `issue_read` / `list_issues` / `search_issues`, or `gh issue view <n>` |
 | why a decision was made | `docs/SPEC.md`, `docs/LESSONS.md` | `read` |
 
-- **`Priority` is the build order**: P0 is the next step, P1 the path to the `search_semantic`
-  milestone, P2 the rest of the build order and the gate, P3 after the milestone. Epic #17 holds the
-  15 build steps as sub-issues; the pre-design spikes are epic #41, and P0 there comes first.
+- **`Priority` is the build order**: P0 the pre-design spikes (epic #41, closed — nothing open is P0),
+  **P1 the critical path** — the next build step and the gate that makes a green run mean something —
+  **P2 the rest of the build order** and the instrument gaps behind it, **P3 repository state and
+  follow-ups**. The `search_semantic` milestone (#23) is reached, so P1 ranks the tools that remain
+  rather than a path to it. Epic #17 holds the build steps as sub-issues.
 - **Status is the project's `Status` field** — not an issue's planning status, not a document. One
   place, or it disagrees with itself. An item is done when it is closed **and** its card is `Done`.
 - **`Status` is for leaves; an epic has none.** A container's state is its children's, and a stored

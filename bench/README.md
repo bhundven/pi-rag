@@ -375,8 +375,9 @@ Two things follow:
   because a number inherited from another project is exactly what this file exists to replace, and a
   feature that ships on someone else's measurement is the failure mode the spec's §5 rule names.
 
-The classifier behind it is deliberately shallow—a line starting with a declaration keyword—because the
-real answer is tree-sitter's (#28). When that lands, the same `--compare-boost` run decides again.
+The classifier behind it is deliberately shallow — a line starting with a declaration keyword —
+because the real answer is tree-sitter's. The parse landed (#28); classifying from it and running the
+same `--compare-boost` again is [#105](https://github.com/bhundven/pi-rag/issues/105).
 
 ## The store's open, verify and repair cost (#24)
 

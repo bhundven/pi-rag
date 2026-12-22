@@ -13,8 +13,11 @@
  * a boundary that is supposed to mean something would measure two changes at once, and the overlap
  * question has its own control run (`PI_RAG_CHUNK_OVERLAP_CHARS=0` on the unmodified bench).
  *
- * **Nothing here is shipped.** It exists to produce the number `docs/SPEC.md` §5 asks for; if the
- * answer is "no movement", the simple window stays and this file goes with the spike.
+ * **Nothing here is shipped.** The answer was "no movement": against a no-overlap control on two
+ * corpora, node boundaries move no query at recall@3, `recall@5` by 0 and −1 query, and MRR by +0.011
+ * and −0.019, so `chunk/index.ts` keeps the character window (§5). This file stays as the instrument
+ * that reopens it — same corpus, same labels, one variable — so a later corpus or grammar reruns the
+ * comparison instead of rebuilding it.
  *
  * `web-tree-sitter` and `@vscode/tree-sitter-wasm` are **runtime dependencies since #28**, so `npm ci`
  * provides them and `get_file_skeleton` uses the same pairing. They are committed rather than installed
