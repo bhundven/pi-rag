@@ -22,11 +22,11 @@ commits are not ancestors of `main`; branching from another branch replays them 
 npm run check
 ```
 
-It runs typecheck, oxlint, markdownlint, prettier, the unit tests, the build, the pi harness and
-`package:verify`. CI runs those and more: shellcheck, hadolint, actionlint, yamllint and the e2e stack
-start have no local equivalent yet, which is
-[#34](https://github.com/bhundven/pi-rag/issues/34). CodeQL is a separate script, not part of this
-list — see Tests below. Where local and CI disagree, that is a bug worth reporting.
+It runs typecheck, oxlint, markdownlint, shellcheck, hadolint, actionlint, yamllint, prettier, the
+unit tests, the build, the pi harness and `package:verify` — every gate in `docs/SPEC.md` §8. The
+workflow calls the same npm scripts and `test/gate.test.ts` fails if the two lists diverge, so a local
+pass predicts a CI pass apart from the e2e pair, which needs a container runtime (#32). CodeQL is a
+separate script, not part of this list — see Tests below.
 
 Every commit must pass on its own. A commit that only passes together with the next one breaks
 `git bisect`.

@@ -38,14 +38,11 @@ jobs:
       - name: lint (md)
         run: npm run lint:md
 
-      # No `|| echo`: shellcheck exits non-zero on a finding, so a fallback would
-      # make the step unable to fail. Guard the glob instead.
+      # The three lint steps below are one command each, defined in `package.json` and
+      # run unchanged by `npm run check`: a step that spelled out its own globs was a
+      # command with two definitions, and the local one was missing (#34).
       - name: lint (sh)
-        run: |
-          shopt -s nullglob
-          files=(test/e2e/*.sh scripts/*.sh)
-          if [ ${#files[@]} -eq 0 ]; then echo "no shell scripts yet"; exit 0; fi
-          shellcheck "${files[@]}"
+        run: npm run lint:sh
 
       - name: install linters
         env:
@@ -64,19 +61,10 @@ jobs:
           hadolint --version && actionlint --version && yamllint --version
 
       - name: lint (docker)
-        # nullglob: an unmatched `Dockerfile*` would stay literal and hadolint
-        # would fail on a path that does not exist.
-        run: |
-          shopt -s nullglob
-          files=(Dockerfile* test/e2e/Dockerfile*)
-          if [ ${#files[@]} -eq 0 ]; then echo "no Dockerfiles"; exit 0; fi
-          hadolint "${files[@]}"
+        run: npm run lint:docker
 
-      - name: lint (workflows)
-        run: actionlint -color
-
-      - name: lint (yaml)
-        run: yamllint .github/
+      - name: lint (workflows and yaml)
+        run: npm run lint:yaml
 
       - name: format
         run: npm run format

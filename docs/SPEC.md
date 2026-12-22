@@ -734,10 +734,10 @@ git fetch --prune
 
 ### Test before push, verify in CI
 
-Two layers, aiming at the same commands so a local failure predicts a CI failure. **They are not the
-same today**: four linters and the e2e start run in CI only, which is
-[#34](https://github.com/bhundven/pi-rag/issues/34), and `test:e2e` does not exist yet (#32). The
-table states what exists now, with the gaps marked.
+Two layers, running the same commands, so a local failure predicts a CI failure. **Every gate below is
+one npm script**, the workflow calls that script and nothing else, and `test/gate.test.ts` fails when
+either list gains an entry the other lacks (#34). The one declared exception is the e2e pair, which
+needs a container runtime and lands with the suite (#32).
 
 | gate | local (`npm run check`) | CI |
 |---|---|---|
@@ -749,15 +749,17 @@ table states what exists now, with the gaps marked.
 | build | `tsc -p tsconfig.build.json` | same |
 | pi harness | `test:pi` | same |
 | package contents | `package:verify` | same |
-| lint: sh | — (#34) | `shellcheck test/e2e/*.sh scripts/*.sh` |
-| lint: docker | — (#34) | `hadolint Dockerfile* test/e2e/Dockerfile*` |
-| lint: yaml | — (#34) | `actionlint` + `yamllint .github/` |
+| lint: sh | `npm run lint:sh` | same |
+| lint: docker | `npm run lint:docker` | same |
+| lint: yaml | `npm run lint:yaml` | same |
 | e2e | — (#32) | the stub stack starts and is healthy (#32) |
 | security | `npm run codeql` — **not** in `check` | `github/codeql-action`, `security-and-quality` |
 
-A gate that only works in CI is not a gate, and a gate that only works locally is not a check. A dash
-in the table is a gap, not a decision: #34 is where the four linters close, and it also adds the check
-that fails when the two lists diverge — a paragraph cannot notice.
+A gate that only works in CI is not a gate, and a gate that only works locally is not a check. #34
+closed the four linters by moving their commands out of the workflow and into `package.json`, so the
+two sides run one text; and it added the test that fails when the lists diverge, because a paragraph
+cannot notice and a test can. A dash in the table is therefore a gap someone declared, not one nobody
+saw.
 
 **The CodeQL suite matters.** CI runs `security-and-quality` on `javascript-typescript`. A bare
 `codeql database create` defaults to `code-scanning.qls`, which omits medium-precision queries
