@@ -642,6 +642,14 @@ commits.
 PR descriptions are short and factual: what changed and why it matters. No self-justification, no
 argument against approaches that were never taken. A reader has the diff.
 
+**Every change is a pull request, with no exceptions.** Branch from `origin/main`, open the PR, let
+`check` pass, squash-merge. A docs-only edit is still a PR, and so is a one-line CI fix. Branch
+protection rejects a push to `main` for admins too, so there is no direct-commit path even for the
+maintainer — and a workflow fix does not reach an open PR, because the PR runs the workflow from its
+own head commit (rebuild the branch with `gh pr update-branch <n>`). The history this replaces, twenty
+direct pushes in one session with six existing only to fix the previous one, is
+[`LESSONS.md`](LESSONS.md#why-every-change-goes-through-a-pull-request).
+
 **Every commit must be independently testable.** If a commit cannot pass the local gate below on its
 own, it is not ready. This is what makes bisect useful and keeps a PR reviewable commit by commit.
 
@@ -1538,7 +1546,8 @@ not `0.0.1`, which reads as a patch against a release that never existed. `0.1.0
 development release", which is what this is. release-please would otherwise have computed `0.0.1`
 from the `build`/`docs`/`ci` commits, so the footer is deliberate rather than cosmetic.
 
-Set the first release explicitly with a one-shot footer on a commit to `main`:
+Set the first release explicitly with a one-shot footer on a commit in the PR that initialises the
+tooling — never by pushing to `main`:
 
 ```text
 Release-As: 0.1.0
@@ -1547,11 +1556,10 @@ Release-As: 0.1.0
 `release-as` in `release-please-config.json` also works but persists until someone removes it — the
 footer applies once. Do not leave either in place after the release.
 
-**`changelog-type: github` only lists pull requests.** Work pushed straight to `main` does not appear,
-so a changelog can look empty while months of commits sit behind it. Two consistent options:
-
-- land changes through pull requests, so the changelog is complete; or
-- switch to the default changelog type, which lists commits.
+**`changelog-type: github` only lists pull requests.** Work that never went through one would not
+appear, so a changelog can look empty while the commits sit behind it — one more consequence of the
+rule that every change is a PR (§8). The alternative is `changelog-type: default`, which lists commits
+rather than pull requests and costs the PR links.
 
 Do not mix them and then wonder why the notes are thin.
 

@@ -3,7 +3,7 @@ name: release-please
 on:
   push:
     branches: [main]
-  # Lets a stalled release run be re-triggered without an empty commit to main.
+  # Lets a stalled release run be re-triggered without inventing a commit to trigger it.
   workflow_dispatch:
 
 permissions:
