@@ -1,6 +1,6 @@
 {
   "name": "@bhundven/pi-rag",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Semantic code search, skeletons, usage lookup and a quirk memory for the pi coding agent.",
   "type": "module",
   "license": "MIT",
