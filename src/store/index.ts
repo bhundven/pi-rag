@@ -108,6 +108,14 @@ export interface Store {
   /** Full-text search over chunk text, `k` results at most. An empty query returns nothing. */
   keywordSearch(query: string, k: number): SearchHit[];
   /**
+   * The indexed text for these chunk keys, keyed by their `key`. Absent keys are absent from the map.
+   *
+   * A `SearchHit` carries no text on purpose — a caller that only needs to point at a file should not pay
+   * for its contents — but a **reranker needs the text**, and reading files back would let the reranker
+   * see something other than what was indexed. This is the one query that asks for it (#25).
+   */
+  texts(keys: readonly string[]): Map<string, string>;
+  /**
    * What opening the store found, and whether it had to repair the keyword index. Frozen at open: the
    * repair belongs to the open, and a caller reports it once rather than re-deriving it per search.
    * Opening again re-verifies.

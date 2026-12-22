@@ -70,6 +70,19 @@ export {
 } from "./search/index.js";
 
 export {
+  applyQueryTemplate,
+  createReranker,
+  rerankerFor,
+  RerankError,
+  resetRerankers,
+  truncateDocument,
+  type Reranker,
+  type RerankerOptions,
+  type RerankErrorCode,
+  type RerankStats,
+} from "./rerank/index.js";
+
+export {
   capPerFile,
   DEFAULT_MERGE_GAP,
   DEFAULT_PER_FILE_CAP,

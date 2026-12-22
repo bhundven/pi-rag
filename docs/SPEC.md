@@ -315,7 +315,18 @@ The mechanism stays because it is a knob a corpus can measure, and because tree-
 its shallow "line starts with a declaration keyword" test with a real one; the same run decides again.
 Table in [`bench/README.md`](../bench/README.md).
 
-The reranker is **not** in this change. Both are ranking changes that must
+The reranker is implemented (#25): `rerank.baseUrl`/`model`, `candidates` (20), `timeoutMs` (5,000),
+`queryTemplate`, `maxDocChars` (400), a cooldown after `cooldownThreshold` (3) failures that lasts
+`cooldownMs` (30,000), and a bounded `(query, document)` score cache. It is **off unless configured** — and this corpus is
+the reason: reranking 20 candidates at 400 characters moved MRR by +0.032 but recall@3 by one query
+*downward*, at ~155 ms per query, which is inside the noise floor of a 50-query set and 19% of §6's
+budget. The numbers, with their digest, are in [`bench/README.md`](../bench/README.md); what is decided
+here is the default. It reorders only the top `candidates` and leaves the tail in fusion order, and it **fails open**: a timeout, a
+5xx, an unparseable body or an answer that does not cover every document leaves fusion order alone and
+travels on `Retrieval.rerank`, which the tool repeats as a notice. Its documents come from the store (`Store.texts`), keyed by the chunks a
+result was **made of** rather than by a merged range's synthetic key. The numbers are in
+[`bench/README.md`](../bench/README.md) with the corpus digest they belong to; `--compare-rerank` is the
+run. Both are ranking changes that must
 justify themselves the same way, and both are still open in #25.
 
 **Result richness: extend the breakdown, do not rebuild it.** Verified in source: `RetrievalResult`

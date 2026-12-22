@@ -51,6 +51,12 @@ export interface FusedHit {
   readonly matches: readonly LegMatch[];
   /** Recorded at index time: the chunk opens a declaration (#25's boost ranks on it). */
   readonly declares: boolean;
+  /**
+   * The chunk keys this result is made of. One for an unmerged hit; several when `mergeAdjacent` joined
+   * neighbours. It exists because `key` for a merged range is synthetic — no such row exists — so anything
+   * that needs the text (the reranker, #25) must ask for the parts, not for the range.
+   */
+  readonly parts: readonly string[];
 }
 
 export interface FusionOptions {
@@ -124,6 +130,7 @@ export function reciprocalRankFusion(
       score,
       matches: matches.toSorted((left, right) => left.rank - right.rank),
       declares: hit.declares,
+      parts: [hit.key],
     }))
     .toSorted(
       (left, right) =>
@@ -189,6 +196,7 @@ export function mergeAdjacent(
         score: Math.max(previous.score, hit.score),
         matches: matches.toSorted((left, right) => left.rank - right.rank),
         declares: previous.declares || hit.declares,
+        parts: [...previous.parts, ...hit.parts],
       };
     } else {
       merged.push(hit);

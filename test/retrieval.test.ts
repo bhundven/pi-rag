@@ -13,6 +13,7 @@ import {
   DEFAULT_MERGE_GAP,
   DEFAULT_PER_FILE_CAP,
 } from "../src/search/fusion.js";
+import { RerankError, type Reranker } from "../src/rerank/index.js";
 import { matchesScope, retrieve } from "../src/search/retrieval.js";
 import { openStore, type ChunkRecord, type Store } from "../src/store/index.js";
 
@@ -109,6 +110,33 @@ function seed(
     });
   }
   store.upsert(rows);
+}
+
+/** A reranker whose HTTP is a function, so the retrieval path is tested without a server. */
+function createTestReranker(
+  score: (query: string, documents: readonly string[]) => Promise<number[]>,
+): Reranker {
+  return {
+    options: {
+      baseUrl: "http://rerank.test/v1",
+      model: "bge",
+      candidates: 3,
+      timeoutMs: 1000,
+      queryTemplate: "{query}",
+      maxDocChars: 400,
+      cooldownThreshold: 3,
+      cooldownMs: 30_000,
+    },
+    async rerank(query, documents) {
+      return score(query, documents);
+    },
+    stats: () => ({
+      requests: 1,
+      failures: 0,
+      cacheHits: 0,
+      coolingDown: false,
+    }),
+  };
 }
 
 describe("scoped retrieval", () => {
@@ -338,6 +366,82 @@ describe("scoped retrieval", () => {
     expect(matchesScope("srcfoo/a.ts", { pathHints: ["srcfoo"] })).toBe(true);
     // No hints is not a filter.
     expect(matchesScope("docs/a.md", {})).toBe(true);
+  });
+
+  it("reranks the fused window, keeps the tail in fusion order, and reports it", async () => {
+    seed(10);
+    const asked: (readonly string[])[] = [];
+    const reranker = createTestReranker(async (query, documents) => {
+      asked.push(documents);
+      // Score in reverse: the reranker's order, not its magnitude, is what reorders the results.
+      return documents.map((_document, index) => index);
+    });
+    const result = await retrieve({
+      store,
+      client: fakeClient(),
+      query: "the parser",
+      k: 3,
+      ranking: DEFAULT_RANKING,
+      reranker,
+    });
+
+    expect(result.rerank).toEqual({ applied: true, candidates: 3 });
+    // The window was three chunks of four-ish lines; reversed by the reranker, then truncated to k.
+    expect(result.hits).toHaveLength(3);
+    expect(result.hits.map((hit) => hit.path)).not.toEqual([
+      "src/file-0.ts",
+      "src/file-1.ts",
+      "src/file-2.ts",
+    ]);
+    expect(asked[0]).toHaveLength(3);
+    // The documents are the indexed text, not a re-read of the file: the store is the one source.
+    expect(asked[0]?.[0]).toBe("chunk 0");
+  });
+
+  it("keeps fusion order and says so when the reranker fails", async () => {
+    seed(5);
+    const reranker = createTestReranker(async () => {
+      throw new RerankError(
+        "timeout",
+        "did not answer within 1000 ms",
+        "raise it",
+      );
+    });
+    const result = await retrieve({
+      store,
+      client: fakeClient(),
+      query: "the parser",
+      k: 3,
+      ranking: DEFAULT_RANKING,
+      reranker,
+    });
+
+    expect(result.rerank).toEqual({
+      applied: false,
+      reason: "error",
+      message: "results are in fusion order: did not answer within 1000 ms",
+    });
+    expect(result.hits.map((hit) => hit.path)).toEqual([
+      "src/file-0.ts",
+      "src/file-1.ts",
+      "src/file-2.ts",
+    ]);
+  });
+
+  it("reports a cooling reranker as a cooldown, distinctly from a defect", async () => {
+    seed(5);
+    const reranker = createTestReranker(async () => {
+      throw new RerankError("cooldown", "cooling down for 30 s", "wait");
+    });
+    const result = await retrieve({
+      store,
+      client: fakeClient(),
+      query: "the parser",
+      k: 2,
+      ranking: DEFAULT_RANKING,
+      reranker,
+    });
+    expect(result.rerank).toMatchObject({ applied: false, reason: "cooldown" });
   });
 
   it("rejects k and overscan that cannot mean what they say", async () => {

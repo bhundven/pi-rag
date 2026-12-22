@@ -223,6 +223,7 @@ export async function openSqliteVecStore(
   const deleteKeyword = db.prepare("DELETE FROM fts WHERE rowid = ?");
   const selectIdsByPath = db.prepare("SELECT id FROM chunks WHERE path = ?");
   const countRows = db.prepare("SELECT COUNT(*) AS n FROM chunks");
+  const selectText = db.prepare("SELECT text FROM chunks WHERE key = ?");
   const vectorKnn = db.prepare(
     `SELECT c.key AS key, c.path AS path, c.start AS start, c.end AS end,
             c.start_line AS start_line, c.end_line AS end_line, c.declares AS declares,
@@ -383,6 +384,14 @@ export async function openSqliteVecStore(
     },
     health(): StoreHealth {
       return health;
+    },
+    texts(keys: readonly string[]): Map<string, string> {
+      const found = new Map<string, string>();
+      for (const key of keys) {
+        const row = selectText.get(key);
+        if (row !== undefined) found.set(key, stringField(row, "text"));
+      }
+      return found;
     },
     keywordSearch(query: string, k: number): SearchHit[] {
       if (k < 1) return [];

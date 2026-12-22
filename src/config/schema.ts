@@ -138,6 +138,76 @@ export const KEYS: readonly KeySpec[] = [
     summary: "Overlap between adjacent chunks in characters",
   },
   {
+    path: "rerank.baseUrl",
+    type: "url",
+    fallback: "",
+    env: "PI_RAG_RERANK_BASE_URL",
+    requiresValue: true,
+    summary:
+      "Cohere-style `/rerank` endpoint; unset means results stay in fusion order and say so",
+  },
+  {
+    path: "rerank.model",
+    type: "string",
+    fallback: "",
+    env: "PI_RAG_RERANK_MODEL",
+    requiresValue: true,
+    summary: "Model name sent to the rerank endpoint",
+  },
+  {
+    path: "rerank.candidates",
+    type: "integer",
+    fallback: 20,
+    minimum: 1,
+    env: "PI_RAG_RERANK_CANDIDATES",
+    summary:
+      "How many fused results to rerank; rerank is prefill-bound, so this and maxDocChars set the cost",
+  },
+  {
+    path: "rerank.timeoutMs",
+    type: "integer",
+    fallback: 5000,
+    minimum: 1,
+    env: "PI_RAG_RERANK_TIMEOUT_MS",
+    summary:
+      "Per-request timeout; 20 candidates at 400 chars measured 652 ms, so this is several times the measured cost",
+  },
+  {
+    path: "rerank.queryTemplate",
+    type: "string",
+    fallback: "{query}",
+    env: "PI_RAG_RERANK_QUERY_TEMPLATE",
+    summary:
+      "How the query is wrapped before it is sent, e.g. an instruction-model prefix; `{query}` is replaced",
+  },
+  {
+    path: "rerank.maxDocChars",
+    type: "integer",
+    fallback: 400,
+    minimum: 1,
+    env: "PI_RAG_RERANK_MAX_DOC_CHARS",
+    summary:
+      "Characters of each candidate sent to the reranker; the single highest-leverage knob, because rerank is prefill-bound (§5)",
+  },
+  {
+    path: "rerank.cooldownThreshold",
+    type: "integer",
+    fallback: 3,
+    minimum: 1,
+    env: "PI_RAG_RERANK_COOLDOWN_THRESHOLD",
+    summary:
+      "Consecutive failures before rerank stops being called, so a dead reranker degrades once instead of timing out per query",
+  },
+  {
+    path: "rerank.cooldownMs",
+    type: "integer",
+    fallback: 30000,
+    minimum: 1,
+    env: "PI_RAG_RERANK_COOLDOWN_MS",
+    summary:
+      "How long a cooldown lasts before one probe request is allowed through",
+  },
+  {
     path: "index.scope",
     type: "string",
     oneOf: ["text"],

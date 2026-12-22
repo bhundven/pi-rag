@@ -49,6 +49,7 @@ function fused(
     score,
     matches: [{ leg: "vector", rank: 1, score: 0.9 }],
     declares: false,
+    parts: [`${path}:${String(start)}:${String(end)}`],
   };
 }
 
@@ -210,6 +211,16 @@ describe("the declaration boost", () => {
     // The multiplier is on the fused score, so the boosted result is still comparable to the unboosted one
     // within a run — and the flag that produced it travels with the result.
     expect(boosted[0]?.declares).toBe(true);
+  });
+
+  it("remembers the chunks a merged result was made of", () => {
+    // The merged key names a range that has no row, so anything needing the text (the reranker) has to ask
+    // for the parts. Without this the first reranker shipped scored empty documents and never ran.
+    const left = fused("src/a.ts", 0, 99, 0.9);
+    const right = fused("src/a.ts", 150, 249, 0.4);
+    const merged = mergeAdjacent([left, right], 200);
+    expect(merged[0]?.parts).toEqual(["src/a.ts:0:99", "src/a.ts:150:249"]);
+    expect(merged[0]?.key).toBe("src/a.ts:0:249");
   });
 
   it("keeps the declaration flag through a merge if either side had it", () => {
