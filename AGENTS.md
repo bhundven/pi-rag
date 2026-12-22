@@ -136,13 +136,13 @@ gh api "repos/bhundven/pi-rag/commits/$sha/check-runs" \
 
 ## Releases
 
-Every change earns a version: `docs` and `ci` are changes to the repository like any other, the
-changelog records all of them, and release-please picks the level from the commit type — `feat` or a
+Every change deserves to be versioned. `docs` and `ci` should be mentioned in a release just
+like any other change, and release-please picks the level from the commit type — `feat` or a
 breaking change is a minor, `fix` and everything else is a patch (major waits for 1.0.0). Merge the
 release PR as it accumulates; closing one is "not yet", not "nothing here". Never release to test the
-release pipeline — opening the PR already runs the gate. The first release was the one exception,
-because release-please needed a manifest version and a tag before it could compute later bumps. Detail
-in SPEC §11.
+release assets themselves — opening the PR already runs the gate. The first release was the one
+exception, because release-please needed a manifest version and a tag before it could compute later
+bumps. Detail in SPEC §11.
 
 ## Code navigation
 
