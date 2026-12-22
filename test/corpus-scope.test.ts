@@ -8,12 +8,50 @@ import {
   isLockfile,
   isTestFile,
   isTextFile,
+  LANGUAGE_BY_EXTENSION,
+  languageFromHint,
+  languageOf,
+  LANGUAGES,
   NEVER_CORPUS,
   NEVER_CORPUS_DIRS,
   scopeNotice,
   TEXT_FILE,
 } from "../src/corpus/index.js";
 import { resolveConfig } from "../src/config/index.js";
+
+describe("the language a search may scope to", () => {
+  it("names the language of every extension it indexes", () => {
+    // One table, so a `.mts` file that is indexed cannot be invisible to a
+    // `languageHints: ["typescript"]` search: two tables would let them disagree.
+    expect(languageOf("src/a.ts")).toBe("typescript");
+    expect(languageOf("src/a.tsx")).toBe("typescript");
+    expect(languageOf("src/a.mts")).toBe("typescript");
+    expect(languageOf("src/a.mjs")).toBe("javascript");
+    expect(languageOf("crates/main.rs")).toBe("rust");
+    expect(languageOf("AGENTS.md")).toBe("markdown");
+    expect(languageOf("a.yml")).toBe("yaml");
+    expect(languageOf("a.yaml")).toBe("yaml");
+    expect(languageOf("include/parser.h")).toBe("c");
+  });
+
+  it("says nothing for a file it does not read, rather than guessing", () => {
+    expect(languageOf("main.go")).toBeUndefined();
+    expect(languageOf("Makefile")).toBeUndefined();
+    expect(languageOf("dir.ts/name")).toBeUndefined();
+  });
+
+  it("accepts a language name or any extension that owns it", () => {
+    expect(languageFromHint("typescript")).toBe("typescript");
+    expect(languageFromHint("TS")).toBe("typescript");
+    expect(languageFromHint(".tsx")).toBe("typescript");
+    expect(languageFromHint(" markdown ")).toBe("markdown");
+    expect(languageFromHint("cobol")).toBeUndefined();
+    // Every language has at least one extension, or the hint could never match.
+    for (const language of LANGUAGES) {
+      expect(Object.values(LANGUAGE_BY_EXTENSION)).toContain(language);
+    }
+  });
+});
 
 describe("what counts as an indexed file type", () => {
   it("accepts the languages and documents the indexer reads", () => {

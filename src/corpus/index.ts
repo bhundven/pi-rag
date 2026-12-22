@@ -46,6 +46,39 @@ import type { ResolvedConfig } from "../config/index.js";
 export const TEXT_FILE =
   /\.(ts|tsx|mts|cts|js|mjs|cjs|rs|md|json|ya?ml|sh|py|c|h)$/u;
 
+/**
+ * The language a file is written in, keyed by its extension.
+ *
+ * This is here, beside `TEXT_FILE`, for the same reason `isTestFile` is: a language
+ * hint on a search (`languageHints`, `docs/SPEC.md` §5) and the extension the
+ * indexer reads are two views of one fact, and two tables would let them disagree
+ * — a `.mts` file indexed as corpus and a `languageHints: ["typescript"]` search
+ * that cannot find it. `.tsx` is TypeScript, not a language of its own, because a
+ * user scoping a search to TypeScript means both.
+ *
+ * Only extensions in `TEXT_FILE` appear: a language the indexer does not read
+ * cannot be a language a search finds, and listing it would promise a result the
+ * corpus decision refuses to produce.
+ */
+export const LANGUAGE_BY_EXTENSION: Readonly<Record<string, string>> = {
+  ts: "typescript",
+  tsx: "typescript",
+  mts: "typescript",
+  cts: "typescript",
+  js: "javascript",
+  mjs: "javascript",
+  cjs: "javascript",
+  rs: "rust",
+  md: "markdown",
+  json: "json",
+  yml: "yaml",
+  yaml: "yaml",
+  sh: "shell",
+  py: "python",
+  c: "c",
+  h: "c",
+};
+
 /** Generated from a dependency resolver; no prose, and no answer of its own. */
 const LOCKFILE_NAME =
   /(?:^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|bun\.lockb?|go\.sum|[^/]+\.lock)$/u;
@@ -104,6 +137,39 @@ export function isCorpusExcluded(
 export function hasTextExtension(path: string): boolean {
   return TEXT_FILE.test(path);
 }
+
+/** The extension after the last dot of the last path segment, lower-cased. */
+export function extensionOf(path: string): string | undefined {
+  const slash = path.lastIndexOf("/");
+  const dot = path.lastIndexOf(".");
+  if (dot <= slash + 1) return undefined;
+  return path.slice(dot + 1).toLowerCase();
+}
+
+/** The language a file is written in, or `undefined` when it is not one this build reads. */
+export function languageOf(path: string): string | undefined {
+  const extension = extensionOf(path);
+  return extension === undefined ? undefined : LANGUAGE_BY_EXTENSION[extension];
+}
+
+/**
+ * The canonical language behind a hint, or `undefined` when this build has none.
+ *
+ * A hint may be a name (`typescript`) or any extension that owns it (`ts`, `tsx`),
+ * because both are what a person types and an unrecognised hint must produce no
+ * results rather than unfiltered ones.
+ */
+export function languageFromHint(hint: string): string | undefined {
+  const name = hint.trim().toLowerCase().replace(/^\./u, "");
+  const byExtension = LANGUAGE_BY_EXTENSION[name];
+  if (byExtension !== undefined) return byExtension;
+  return Object.values(LANGUAGE_BY_EXTENSION).find((value) => value === name);
+}
+
+/** Every language this build can find, deduplicated and sorted, for an error to name. */
+export const LANGUAGES: readonly string[] = [
+  ...new Set(Object.values(LANGUAGE_BY_EXTENSION)),
+].toSorted();
 
 /** True when the path names a lockfile rather than something to read. */
 export function isLockfile(path: string): boolean {

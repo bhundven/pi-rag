@@ -209,7 +209,11 @@ resolution. Also keep the existing behaviour of excluding obvious generated file
 
 **Search must be scoped.** Add `pathHints`, `languageHints`, `fileExtensions` to `search_semantic`.
 Without them an agent on a large repo cannot say "only `src/`" or "only TypeScript" and must read
-candidates to confirm — which is the cost the tool exists to remove.
+candidates to confirm — which is the cost the tool exists to remove. *Implemented with #23 as
+`retrieve()` in `src/search/retrieval.ts`. Two rules the hints follow, because both are wrong answers
+if missed: a path hint matches on a **segment boundary** (`src` finds `src/a.ts` and not `srcfoo.ts`),
+and a scope that matches nothing returns nothing and names the filter — never an unfiltered result,
+which would be an answer outside what was asked for (§9 records the over-fetch this needs).*
 
 **Search must not silently use a stale index: an on-demand check, before the search.** Measured
 (spike #44) in the container, median of five runs, one `stat` per indexed file:
@@ -876,6 +880,18 @@ and post-filter, and a filtered search can return fewer than `k` results. #25's 
 over-fetching natural, but it has to over-fetch **enough**, and that is #23's implementation question,
 not a detail to discover in production. The same constraint cost a query rewrite in #18: a KNN query
 that joins `vec0` to the chunk table rejects `LIMIT` and accepts `k = ?`, which is the measured form.
+
+**Decided (#23): the over-fetch is a ladder, not a factor.** `src/search/retrieval.ts` asks the store
+for `k`, then `k × 4`, then that × 4 again, stopping when the scope has produced `k` hits **or when
+`store.count()` is reached** — and the store is an exact scan already, so reading all of it is the true
+answer at the worst-case cost of one unscoped search. That is what makes a short result trustworthy
+rather than a guess: fewer than `k` can only come from the rung that read the whole store, so the
+result says `exhaustive` and the notice states that these are every chunk in scope. A fixed factor
+would have needed a corpus-specific number to be right, and would have been wrong twice — returning
+three of ten for a narrow scope, and paying the widest scope's over-fetch on every query. `queries`
+and `scanned` are returned with the result so the cost is visible, and `test/retrieval.test.ts` pins
+the ladder: 200 chunks with a scope holding five of them are found in four rungs, the last of which is
+the whole store.
 
 **Re-decide when a real corpus exceeds ~10⁴ chunks and p95 approaches the interactive budget.** At
 9,359 chunks the exact scan used 1% of it; the number that would change this is p95 in the hundreds of
