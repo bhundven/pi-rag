@@ -1406,6 +1406,12 @@ before it. **The release page looked complete anyway**, because `assets` — the
 from — passed. A mirror that fails after the release exists is invisible unless someone reads the run
 that was not about the release PR, so this one is a defect and not a footnote.
 
+**Republished in place**, once the fix was on `main`: `gh workflow run release.yml --ref main -f
+tag=v0.6.0` → run 50982889138, `assets` re-attached the tarball and `SHA256SUMS` with `--clobber`,
+`publish` logged `+ @bhundven/pi-rag@0.6.0`. This is why the dispatch path exists: a `release` event
+runs the workflow from the tag's commit, so no fix to `release.yml` can ever reach a tag that already
+exists.
+
 The tag format, and why changing it afterwards is costly, is covered in **Artefacts and registries**.
 What went wrong at creation, and the two guards that now make it loud, is the next section.
 
