@@ -29,6 +29,11 @@ jobs:
 
       - run: npm ci
 
+      # The bench scripts typecheck against `dist/`, their real runtime target, so the build
+      # has to come first — on a clean clone there is nothing there to resolve (#127).
+      - name: build
+        run: npm run build
+
       - name: typecheck
         run: npm run typecheck
 
@@ -71,11 +76,6 @@ jobs:
 
       - name: unit
         run: npm test
-
-      # In the local gate but was missing here, so CI could pass while the
-      # package did not build. Both run from `npm run check` locally.
-      - name: build
-        run: npm run build
 
       # The pi harness: the real CLI, the real extension, a stub provider, and
       # assertions on the session JSONL. No GPU, no network, no model — it is

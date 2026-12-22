@@ -20,7 +20,7 @@
     "lint:yaml": "actionlint && yamllint .github/",
     "format": "prettier --check \"**/*.{json,yaml,yml,ts}\"",
     "test": "vitest --run",
-    "check": "npm run typecheck && npm run lint && npm run lint:md && npm run lint:sh && npm run lint:docker && npm run lint:yaml && npm run format && npm test && npm run build && npm run test:pi && npm run package:verify",
+    "check": "npm run build && npm run typecheck && npm run lint && npm run lint:md && npm run lint:sh && npm run lint:docker && npm run lint:yaml && npm run format && npm test && npm run test:pi && npm run package:verify",
     "build": "tsc -p tsconfig.build.json",
     "prepack": "npm run build",
     "package:verify": "node --experimental-strip-types scripts/verify-package.mts",

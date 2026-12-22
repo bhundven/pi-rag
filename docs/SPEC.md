@@ -745,12 +745,12 @@ needs a container runtime and lands with the suite (#32).
 
 | gate | local (`npm run check`) | CI |
 |---|---|---|
+| build | `tsc -p tsconfig.build.json` | same, and **first** |
 | typecheck | `tsc --noEmit` | same |
 | lint: ts | `oxlint --type-aware --deny-warnings` | same |
 | lint: md | `markdownlint-cli2 "**/*.md"` | same |
 | format | `prettier --check` on code and config | same |
 | unit | `vitest --run` | same, node matrix |
-| build | `tsc -p tsconfig.build.json` | same |
 | pi harness | `test:pi` | same |
 | package contents | `package:verify` | same |
 | lint: sh | `npm run lint:sh` | same |
@@ -767,9 +767,11 @@ saw.
 
 **`tsc` reads `scripts/` too** — it used to check `src/` and `test/` only, which left the bench scripts
 and the pi harness outside the typecheck half of the gate; adding them surfaced 24 type errors and one
-command that could not run at all (#126). The two store benches stay outside it: their candidates are
-installed on demand rather than shipped as dependencies (#85), so their modules cannot resolve without
-inventing types for a build nobody runs.
+command that could not run at all (#126). That is why **build comes first**: the scripts import
+`../dist/…`, their real runtime target, so on a clean clone there is nothing for them to resolve until
+`dist/` exists — and a stale local `dist/` hides exactly that. The two store benches stay outside the
+program: their candidates are installed on demand rather than shipped as dependencies (#85), so their
+modules cannot resolve without inventing types for a build nobody runs.
 
 **A commit cannot skip the gate.** `.pre-commit-config.yaml` runs `npm run check` on commit and
 `npm run codeql` on a push that touches source, so the rule above is enforced rather than remembered.
