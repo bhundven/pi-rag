@@ -1,6 +1,17 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "ignorePaths repeats Renovate's default list minus **/test/** and **/tests/**: the e2e Dockerfiles live in test/e2e/, and docs/SPEC.md \u00a77 relies on their base images staying current ('a monthly update on the docker ecosystem keeps the tag current and reviewed'). Measured: without this override Renovate extracts 9 package files and 40 dependencies, with it 12 and 43.",
   "extends": ["config:recommended", ":semanticCommits", "schedule:monthly"],
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/bower_components/**",
+    "**/vendor/**",
+    "**/examples/**",
+    "**/__tests__/**",
+    "**/__fixtures__/**",
+    "**/.mise/locks/**",
+    "**/.config/mise/locks/**"
+  ],
   "packageRules": [
     {
       "description": "The loader and its grammars are one measured pair (`web-tree-sitter` 0.27.3 + `@vscode/tree-sitter-wasm` 0.3.1, grammar ABI 14-15). A grammar whose ABI predates the loader fails at load, not at install, so a bump of one without the other would silently turn every outline into the regex fallback.",
@@ -15,12 +26,12 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "The budget is three runtime dependencies (docs/SPEC.md §2), so a new one is a decision, not an upgrade. Dev dependencies stay grouped and automatic.",
+      "description": "The budget is three runtime dependencies (docs/SPEC.md \u00a72), so a new one is a decision, not an upgrade. Dev dependencies stay grouped and automatic.",
       "matchDepTypes": ["dependencies"],
       "dependencyDashboardApproval": true
     },
     {
-      "description": "The system linters are pinned in .github/workflows/check.yml and restated in docs/SPEC.md §8; the regex managers below keep the pinned strings current.",
+      "description": "The system linters are pinned in .github/workflows/check.yml and restated in docs/SPEC.md \u00a78; the regex managers below keep the pinned strings current.",
       "matchManagers": ["custom.regex"],
       "groupName": "system linters"
     }
