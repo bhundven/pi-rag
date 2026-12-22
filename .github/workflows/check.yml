@@ -89,12 +89,18 @@ jobs:
       - name: build
         run: npm run build
 
+      # The pi harness: the real CLI, the real extension, a stub provider, and
+      # assertions on the session JSONL. No GPU, no network, no model — it is
+      # hermetic, so CI runs exactly what the local gate runs.
+      - name: pi harness
+        run: npm run test:pi
+
       - name: package contents
         run: npm run package:verify
 
-      # The pi harness (test:pi) and the e2e client run (test:e2e) are added here
-      # in the same commit that adds those scripts — see docs/SPEC.md §8. Running a
-      # step that skips silently would make this gate weaker than it claims.
+      # The e2e client run (test:e2e) is added here in the same commit that adds
+      # the script — see docs/SPEC.md §8. Running a step that skips silently would
+      # make this gate weaker than it claims.
       - name: e2e stack starts and is healthy
         # --wait blocks until every healthcheck passes, which is the assertion.
         # The previous version ran wget immediately after `up -d` and raced the

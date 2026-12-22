@@ -1,7 +1,7 @@
 # The pi harness
 
-These are the notes from the spike that proved the harness is possible (#42). They record what was
-measured, so the implementation (#33) is implementation rather than exploration.
+`npm run test:pi` is the implementation (#33); this file records what the spike (#42) measured and
+what building it taught, so neither is rediscovered. Running it needs no GPU, no network and no model.
 
 ## Why this layer exists
 
@@ -24,7 +24,8 @@ to whom, in what order, and whether a second run duplicated it.
 Everything below was observed in a real run, not read from documentation. The one thing that was
 **not** done here is a run inside the container: the e2e image carries no pi, so a container run
 would have measured the host's install anyway. Issue #42 permits this and asks for the image
-requirements to be recorded instead — they are in [What #33 must build](#what-33-must-build).
+requirements to be recorded instead — they are in [What the harness does](#what-the-harness-does):
+pi comes from a pinned dev dependency, installed by `npm ci`, never from `PATH`.
 
 ## The minimum run
 
@@ -134,31 +135,33 @@ message that requested the tool call, and `getLeafEntry()` was that assistant me
 wants the result must use `event`, not the session; a handler that wants the conversation must read
 `buildContextEntries()` and expect the pending result to be missing.
 
-## What #33 must build
+## What the harness does
 
-The image requirements, because pi is not in it:
+`scripts/test-pi.mts`, run by `npm run test:pi` and by CI in the same commit. It builds first, then for
+each case writes a throwaway workspace, agent directory, session directory and stub provider, runs
+`node_modules/.bin/pi`, and asserts on the **session file** — what a resumed session replays.
 
-- **pi must be baked in, not installed at test time.** The container had egress to
-  `registry.npmjs.org` when this was written (`HTTP/1.1 200`, node `v26.15.1`), so an install would
-  pass today — which is the problem. §7 requires no egress but the declared endpoints, so a harness
-  that installs pi at run time would start failing the day that isolation is made real, and it would
-  look like a harness bug. Add it as a dev dependency installed by `npm ci`, or copy a built bundle in.
-- **pin the pi version.** The extension API is not a stable contract across versions, and the notes
-  above describe `1.10.0`. A dev dependency pins it; `PATH` does not.
-- **`@earendil-works/pi-coding-agent` is also needed for `tsc`.** A harness written in TypeScript
-  imports its types, and the current repository has no such dependency, so `npm run typecheck` would
-  fail before the test ever ran. This is the dependency #33 adds, with the reason.
-- **assert, do not read the exit code.** `pi -p` exited `0` on a failed tool call.
-- **keep the stub provider in the harness, not in a fixture server.** It needs no port, so it cannot
-  collide with a stub service, and it is the only way to script a tool call without a real model.
+| case | what it proves |
+|---|---|
+| no endpoint | §2's fail open: `details.kind` is `no-endpoint`, `isError` is `false`, and the text names `embed.baseUrl` and suggests grep |
+| a real result | settings file → index → store → query embed → scoped retrieval → `file:line(s)  score`, with `pathHints` still applied through pi |
+| `k: 0` | the TypeBox schema is wired: pi rejects it with `k: expected >= 1` and **the tool never runs** |
 
-What it should assert, in the order the build needs it:
+Three facts that cost a run each, kept here so they cost nothing next time:
 
-1. a tool's return value reaches the model as pi renders it, and appears in the session with
-   `toolName`, `content`, `details` and `isError`;
-2. a failing tool sets `event.isError` — the hook #29 depends on;
-3. an injected block is delivered once, after the prompt, and is a `custom_message` entry;
-4. a resumed session replays an injected block once, not twice.
+- **pi is pinned as a dev dependency, never taken from `PATH`.** `1.11.0` in `devDependencies`; the
+  extension API is not a stable contract across versions and the notes above describe `1.10.0`.
+- **`spawn`, never `spawnSync`, when the harness serves anything.** The stub embeddings endpoint lives
+  in the harness process, so a synchronous spawn blocks the event loop that must answer the tool's
+  request. The first version timed out at 30 s against a perfectly healthy endpoint.
+- **the stub provider needs no faux provider and no fixture server.** `registerProvider("stub", {
+  api, baseUrl, apiKey, models, streamSimple })` with `createAssistantMessageEventStream()` from
+  `@earendil-works/pi-ai` (pi maps that import for extensions) is enough: push `start`, one event per
+  content block, `done`. Decide the second turn by looking for a `toolResult` in
+  `context.messages`.
+
+Still to assert: `event.isError` for the quirk hook (#29), and the injected-block behaviour — delivered
+once after the prompt as a `custom_message`, and replayed once on resume.
 
 ## What this cannot assert
 
