@@ -385,7 +385,7 @@ stable across runs:
 
 | key | default | why |
 |---|---|---|
-| `index.includeTests` | `true` | the benefit is the answer `find_usages` gives, which is #27's measurement to make, so it is recorded here as an **open question** rather than a result; the cost is measured in `bench/README.md`. |
+| `index.includeTests` | `true` | it was set for the answer `find_usages` gives — but that tool scans the corpus itself and reads test files whatever this key says (#27), so **the benefit it was justified by is not this key's**. What remains is the cost, measured in `bench/README.md`, and whether an unindexed test file should still be searchable: [re-decide the key](https://github.com/bhundven/pi-rag/issues/143). |
 | `search.rankTests` | `true` | 3 more queries at recall@3 on this repository, and **5 fewer** on tree-sitter's — a per-workspace setting with a measured direction on each corpus, not a default that generalises. A repository where tests drown out source can turn it off and keep the index whole. |
 
 **The direction reverses on the second corpus.** tree-sitter's tests are about a third of its indexed

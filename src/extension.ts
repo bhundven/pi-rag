@@ -26,6 +26,7 @@ import { Type } from "typebox";
 
 import { DEFAULT_K, MAX_K, semanticSearch } from "./search/semantic.js";
 import { fileSkeleton, MAX_DEPTH } from "./skeleton/index.js";
+import { findUsages } from "./usages/index.js";
 
 const PARAMETERS = Type.Object({
   query: Type.String({
@@ -140,7 +141,53 @@ export const getFileSkeletonTool: ToolDefinition<typeof SKELETON_PARAMETERS> = {
   },
 };
 
+const USAGE_PARAMETERS = Type.Object({
+  symbol: Type.String({
+    description:
+      'One identifier to find: "chunkWindow", not "chunkWindow()" or "config.chunk".',
+  }),
+  includeDeclaration: Type.Optional(
+    Type.Boolean({
+      description:
+        "Also show the declaration's own line. Off by default, because where a symbol is used and where it is declared are two questions.",
+    }),
+  ),
+});
+
+export const findUsagesTool: ToolDefinition<typeof USAGE_PARAMETERS> = {
+  name: "find_usages",
+  label: "Find usages",
+  description: [
+    "Find where a symbol is read or written: file, line and column, with the line itself so a hit can be judged without opening the file.",
+    "It reports a hit inside a comment or a string as a mention rather than a usage, and it skips the declaration unless asked for it.",
+    "It is a lexical scan, so it matches the name rather than the binding: a shadowed local, an import binding and the exported symbol come back alike, and the answer says so.",
+  ].join(" "),
+  promptSnippet:
+    "Where a symbol is used: every read and write with line, column and context",
+  promptGuidelines: [
+    "Use find_usages before renaming or changing a signature: it lists every place a symbol is read or written, which is what a rename breaks.",
+    "find_usages matches the name, not the binding — with a parameter that shadows an exported name, use the declaration's file to tell them apart, and do not read the list as a call graph.",
+    "find_usages reports a comment or string hit as a mention; a mention is documentation of the name, not a use of it.",
+  ],
+  parameters: USAGE_PARAMETERS,
+  execute: async (_toolCallId, params, _signal, _onUpdate, ctx) => {
+    const answer = await findUsages({
+      root: ctx.cwd,
+      symbol: params.symbol,
+      ...(params.includeDeclaration === undefined
+        ? {}
+        : { includeDeclaration: params.includeDeclaration }),
+    });
+    return {
+      content: [...answer.content],
+      details: answer.details,
+      isError: answer.isError,
+    };
+  },
+};
+
 export default function piRag(pi: ExtensionAPI): void {
   pi.registerTool(searchSemanticTool);
   pi.registerTool(getFileSkeletonTool);
+  pi.registerTool(findUsagesTool);
 }
