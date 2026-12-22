@@ -154,7 +154,9 @@ const lancedb: Candidate = {
       },
       async vector(query, k) {
         const hits = (await table?.search(query).limit(k).toArray()) ?? [];
-        return hits.map((hit) => readHit(hit, (row) => 1 - numberOf(row, "_distance")));
+        // `unknown`, because the module cannot be resolved here so its surface is `any`; `readHit` is
+        // what knows the shape, and it narrows before reading a field.
+        return hits.map((hit: unknown) => readHit(hit, (row) => 1 - numberOf(row, "_distance")));
       },
       // Always a function, never a conditional spread: the flag is only known after `write()` has run, so
       // a spread here is decided before it can change — CodeQL proved the condition constant and was right
@@ -165,7 +167,7 @@ const lancedb: Candidate = {
         if (!keywordSupported)
           throw new Error("full-text index unavailable: creating it failed");
         const hits = (await table?.search(query, "fts").limit(k).toArray()) ?? [];
-        return hits.map((hit) => readHit(hit, (row) => numberOf(row, "_score")));
+        return hits.map((hit: unknown) => readHit(hit, (row) => numberOf(row, "_score")));
       },
       async close() {},
     };
@@ -249,13 +251,13 @@ const turso: Candidate = {
           )
           .all(JSON.stringify(query), k);
         // vector_top_k does not return distances; order is what recall needs.
-        return rows.map((row, position) => readHit(row, () => -position));
+        return rows.map((row: unknown, position: number) => readHit(row, () => -position));
       },
       async keyword(query, k) {
         const rows = await db
           .prepare("SELECT id, bm25(fts) AS rank FROM fts WHERE fts MATCH ? ORDER BY rank LIMIT ?")
           .all(query, k);
-        return rows.map((row) => readHit(row, (record) => -numberOf(record, "rank")));
+        return rows.map((row: unknown) => readHit(row, (record) => -numberOf(record, "rank")));
       },
       async close() {
         await db.close();
@@ -290,7 +292,7 @@ const libsql: Candidate = {
           sql: "SELECT c.id AS id FROM vector_top_k('chunks_vec', vector32(?), ?) v JOIN chunks c ON c.id = v.id",
           args: [JSON.stringify(query), k],
         });
-        return result.rows.map((row, position) => readHit(row, () => -position));
+        return result.rows.map((row: unknown, position: number) => readHit(row, () => -position));
       },
       async keyword(query, k) {
         const match = ftsQuery(query);
@@ -299,7 +301,7 @@ const libsql: Candidate = {
           sql: "SELECT id, bm25(fts) AS rank FROM fts WHERE fts MATCH ? ORDER BY rank LIMIT ?",
           args: [match, k],
         });
-        return result.rows.map((row) => readHit(row, (record) => -numberOf(record, "rank")));
+        return result.rows.map((row: unknown) => readHit(row, (record) => -numberOf(record, "rank")));
       },
       async close() {
         db.close();
@@ -468,7 +470,8 @@ async function main(): Promise<number> {
         vector: { p50: 0, p95: 0, metrics: { "recall@3": 0, "recall@5": 0, mrr: 0 } },
         keyword: "unsupported",
         fused: "unsupported",
-        error: error instanceof Error ? error.message.split("\n")[0] : String(error),
+        // `split` always yields a first line at runtime, but `[0]` is `string | undefined` to the checker.
+        error: error instanceof Error ? (error.message.split("\n")[0] ?? error.message) : String(error),
       });
     }
   }

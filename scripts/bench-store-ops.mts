@@ -61,6 +61,18 @@ const rows = Array.from({ length: ROWS }, (_, index) => ({
   vector: vector(index),
 }));
 
+/**
+ * What a store has to answer for these three questions, and nothing else. Stated once so
+ * `search`/`filtered` return `number[]` at every call site instead of a per-candidate `any[]`.
+ */
+interface OpsStore {
+  write(from: number, to: number): Promise<void>;
+  count(): Promise<number>;
+  search(query: number[], k: number): Promise<number[]>;
+  filtered(query: number[], k: number, prefix: string): Promise<number[]>;
+  close(): Promise<void>;
+}
+
 /** Each entry knows how to build itself, so a child process can do the writing. */
 const STORES = {
   "sqlite-vec": async (dir: string) => {
@@ -120,16 +132,16 @@ const STORES = {
       count: async () => (table === undefined ? 0 : await table.countRows()),
       search: async (query: number[], k: number) => {
         const hits = (await table?.search(query).limit(k).toArray()) ?? [];
-        return hits.map((hit) => readId(hit));
+        return hits.map((hit: unknown) => readId(hit));
       },
       filtered: async (query: number[], k: number, prefix: string) => {
         const hits = (await table?.search(query).where(`path LIKE '${prefix}%'`).limit(k).toArray()) ?? [];
-        return hits.map((hit) => readId(hit));
+        return hits.map((hit: unknown) => readId(hit));
       },
       close: async () => {},
     };
   },
-} as const;
+} as const satisfies Record<string, (dir: string) => Promise<OpsStore>>;
 
 type StoreName = keyof typeof STORES;
 
@@ -259,7 +271,9 @@ async function filtering(kind: StoreName): Promise<string> {
   const dir = join(ROOT, `filter-${kind}`);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  const store = await STORES[kind](dir);
+  // Annotated because `STORES[kind]` is a union of two concrete functions, so the call returns a union
+  // of two object types and `filtered`'s parameter is contextually `any`.
+  const store: OpsStore = await STORES[kind](dir);
   await store.write(0, ROWS);
   const started = process.hrtime.bigint();
   const hits = await store.filtered(vector(7), 10, "src/");
