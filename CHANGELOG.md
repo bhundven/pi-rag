@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.1 (2026-12-22)
+
+## What's Changed
+* docs: record the v0.6.0 release, and the order that broke its publish by @bhundven in https://github.com/bhundven/pi-rag/pull/130
+
+
+**Full Changelog**: https://github.com/bhundven/pi-rag/compare/v0.6.0...v0.6.1
+
 ## 0.6.0 (2026-12-22)
 
 ## What's Changed
