@@ -136,11 +136,12 @@ gh api "repos/bhundven/pi-rag/commits/$sha/check-runs" \
 
 ## Releases
 
-A release PR is a proposal, not a to-do. Merge it only when the changelog contains a `feat` or `fix`;
-`docs`/`ci`/`chore`/`build` alone describe nothing a user can act on. Never release to test the
-release pipeline — opening the PR already runs the gate. Closing one is safe: release-please recreates
-it as commits accumulate. The first release is the one exception, because release-please needs a
-manifest version and a tag before it can compute later bumps. Detail in SPEC §11.
+Every change earns a version: `docs` and `ci` are changes to the repository like any other, the
+changelog records all of them, and release-please picks the level (a `docs` push can only be a patch).
+Merge the release PR as it accumulates; closing one is "not yet", not "nothing here". Never release to
+test the release pipeline — opening the PR already runs the gate. The first release was the one
+exception, because release-please needed a manifest version and a tag before it could compute later
+bumps. Detail in SPEC §11.
 
 ## Code navigation
 

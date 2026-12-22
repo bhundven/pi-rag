@@ -1459,6 +1459,13 @@ and the abort takes out the rest of the run.
 a reason nobody has found yet — it links commits, and its bracketed numbers point at `/issues/`, which is
 the cost of not making the call.
 
+**`github` notes also decide what counts as releasable, and that is why it is kept.** GitHub generates
+the notes, so release-please cannot filter commits by type: any merged commit is a release candidate,
+and the versioning strategy then falls through to a patch bump. Measured on 2026-12-22 with two
+dry runs differing in this one key — `github` printed `updating from 0.6.0 to 0.6.1` for three
+`docs`/`ci` commits, `default` printed `No user facing commits found … skipping` (#133). A release per
+push is the intended behaviour: the changelog is the record of every change.
+
 **3. A release created by hand left the automation blocked, and *silent*.**
 release-please retires `autorelease: pending` → `autorelease: tagged` as part of creating the release.
 Create one with `gh release create` and the merged release PR keeps the pending label; the next runs log
@@ -1473,42 +1480,40 @@ so a local `release-please release-pr --dry-run` is representative.
 
 ### When to merge a release PR
 
-A release PR is a **proposal, not a to-do**. It appears after every push and sits until it is worth
-shipping.
+**Every change is a changelog entry, so every push earns a version.** `docs`, `ci`, `chore`, `build`,
+`test` and `refactor` are changes to the repository like any other. The changelog is the record of
+**what changed**, not a filter for what a user can act on, so a docs-only release is a correct release.
 
-**Merge it when the changelog contains at least one `feat` or `fix`.** Those are the commits that
-change what the tool does. A changelog made only of `docs`, `ci`, `chore`, `build`, `test` or
-`refactor` describes nothing a user can act on, and a version number that moves without that is noise.
+**The version level is not a choice.** release-please computes it: breaking → major (minor pre-1.0),
+`feat` → minor, everything else → patch. A `docs` push can therefore only ever produce `x.y.Z`, never
+`x.Y.0`, and nothing needs deciding when the PR opens.
+
+**This is deliberately not one release per feature.** A document can become an artifact with a version
+of its own — a generated wiki page is the case this is written for — and the version that carried a
+docs change has to be knowable afterwards. Holding releases until a changelog "reads like a reason"
+makes that unknowable.
 
 **Never release to test the release pipeline.** That is what the release PR is for: it runs the full
 `check` suite before anything is published, so the pipeline is exercised by *opening* the PR, not by
 merging it. To go further, run the action with `--dry-run` locally. Publishing to find out whether
 publishing works puts a version in front of users for the maintainer's benefit.
 
-**Do not merge for the sake of a number going up.** Pre-1.0, versions are cheap to increment and
-therefore tempting. Each one is a tag, a release page and a version someone may pin. Accumulate
-until the changelog reads like a reason.
-
-**Closing a release PR is safe.** release-please recreates it from the accumulated commits on the next
-push, so closing is how you say "not yet" without losing anything.
+**Closing a release PR is safe**, and it now means "not yet" — batching two pushes into one release, or
+holding one while something unrelated is broken. release-please recreates it from the accumulated
+commits on the next push.
 
 **One exception: the first release exists to bootstrap the process.** release-please needs a manifest
 version and a tag before it can compute later bumps, so the first release is created with
 `Release-As` (§ "The first release is not 1.0.0") and merged even though its changelog may hold no
-feature or fix. That is a one-time setup step, not a precedent: after `v0.1.0` exists, the rule above
-applies unchanged.
+feature or fix. That was a one-time setup step, not a precedent: after `v0.1.0` exists, the rules above
+apply unchanged.
 
-The exception is narrow on purpose. It applies to *initialising* release tooling, not to any later
-case where a release would be convenient. If the version already exists and the changelog has no
-feature or fix, the answer is no.
+The exception is narrow on purpose: it applies to *initialising* release tooling, not to any later case
+where a release would be convenient. Every later release stands on the rules above, which ask for
+nothing in particular in the changelog.
 
-Practical check before merging:
-
-```bash
-gh pr view <n> --json body --jq '.body' | grep -E '^\* (feat|fix)'
-```
-
-Empty output means the release has no feature or fix in it.
+What is worth checking before merging is that the notes are **current**: release-please rebuilds the PR
+on every push, so a body that stops at an older commit means the newest ones were never considered.
 
 ### The first release is not 1.0.0
 
