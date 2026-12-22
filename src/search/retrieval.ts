@@ -26,7 +26,7 @@
  *   has to make visible rather than paper over."
  *
  * `queries` and `scanned` are returned rather than kept private, and the tests assert
- * them: the ladder's cost is otherwise invisible, and #25's per-file cap will make
+ * them: the ladder's cost is otherwise invisible, and the per-file cap makes
  * over-fetching routine.
  *
  * ## What is filtered, in what order

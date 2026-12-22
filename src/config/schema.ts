@@ -9,14 +9,10 @@
  * 2. **Any OpenAI-compatible endpoint.** Nothing here assumes a server, a model
  *    or a dimension.
  *
- * Keys are added by the issue that needs them, together with the default it can
- * justify. Deliberately absent, because their values are decisions this project
- * has not made yet — inventing a default here would be the "default by omission"
- * §5 criticises:
- *
- * - `rerank.*` — lands with #25, whose `maxDocChars` default is measured
- *   (prefill-bound: ~652 ms at 400 chars/doc);
- * - the stale-index policy (#44).
+ * Keys are added by the issue that needs them, together with the default it can justify — `rerank.*`
+ * in #25 from a prefill-bound measurement (~652 ms at 400 chars/doc), `index.freshness` from #44's
+ * decision. None is left out because a decision is unmade: a default invented for an absent key is the
+ * "default by omission" §5 criticises.
  *
  * `skeleton.grammarDir` is the one key whose empty default is not a missing feature: empty means
  * "resolve the grammar directory from the installed package at runtime", never "disabled" (#28, §4).

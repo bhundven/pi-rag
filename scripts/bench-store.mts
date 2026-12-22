@@ -315,7 +315,7 @@ function percentile(values: readonly number[], fraction: number): number {
   return sorted[Math.min(sorted.length - 1, Math.floor(fraction * sorted.length))] ?? 0;
 }
 
-/** Reciprocal rank fusion over the two legs, which is what #25 will use. */
+/** Reciprocal rank fusion over the two legs, as `src/search/fusion.ts` does it. */
 function fuse(legs: readonly (readonly Hit[])[], k: number): Hit[] {
   const scores = new Map<number, number>();
   for (const leg of legs) {
