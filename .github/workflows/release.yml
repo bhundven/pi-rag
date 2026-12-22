@@ -93,9 +93,12 @@ jobs:
           scope: "@bhundven"
 
       - run: npm ci
+      # Build before typecheck: `tsc` reads `scripts/`, which imports `../dist/…`, so on a clean
+      # checkout typecheck with no `dist/` fails 12 times (#129). `npm run check` and `check.yml`
+      # have always ordered it this way; this job did not, and failed the v0.6.0 release.
+      - run: npm run build
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build
 
       - name: Publish to GitHub Packages
         env:
