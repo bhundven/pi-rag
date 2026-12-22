@@ -17,21 +17,23 @@
   ],
   "packageRules": [
     {
+      "description": "The budget is three runtime dependencies (docs/SPEC.md §2), so a new one is a decision, not an upgrade, and a bump waits for approval. Grouped separately from `group:allNonMajor` because an approval-gated member drags its whole group into Pending Approval — and placed *before* the tree-sitter rule so the pair below keeps its own group, since a later rule wins.",
+      "matchDepTypes": ["dependencies"],
+      "dependencyDashboardApproval": true,
+      "groupName": "runtime dependencies"
+    },
+    {
       "description": "The loader and its grammars are one measured pair (`web-tree-sitter` 0.27.3 + `@vscode/tree-sitter-wasm` 0.3.1, grammar ABI 14-15). A grammar whose ABI predates the loader fails at load, not at install, so a bump of one without the other would silently turn every outline into the regex fallback.",
       "matchPackageNames": ["web-tree-sitter", "@vscode/tree-sitter-wasm"],
       "groupName": "tree-sitter (runtime pair)",
       "dependencyDashboardApproval": true
     },
     {
-      "description": "TypeScript 7 is the native port and moves fast; a minor can change what `oxlint --type-aware` reports. The linter and its type-aware addon follow it, so all three are approved deliberately rather than merged on a schedule.",
+      "description": "TypeScript 7 is the native port and moves fast; a minor can change what `oxlint --type-aware` reports. The linter and its type-aware addon follow it, so all three move together and majors *and* minors are approved deliberately. They are grouped separately from `group:allNonMajor` on purpose: an approval-gated member drags its whole group into Pending Approval, so keeping them here is what lets routine updates (katex, hadolint) open by themselves.",
       "matchPackageNames": ["typescript", "oxlint", "oxlint-tsgolint"],
       "matchUpdateTypes": ["major", "minor"],
-      "dependencyDashboardApproval": true
-    },
-    {
-      "description": "The budget is three runtime dependencies (docs/SPEC.md §2), so a new one is a decision, not an upgrade. Dev dependencies stay grouped and automatic.",
-      "matchDepTypes": ["dependencies"],
-      "dependencyDashboardApproval": true
+      "dependencyDashboardApproval": true,
+      "groupName": "typescript toolchain"
     },
     {
       "description": "The system linters are pinned in .github/workflows/check.yml and restated in docs/SPEC.md §8; the regex managers below keep the pinned strings current.",
