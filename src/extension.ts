@@ -193,7 +193,7 @@ export const wikiGraphTool: ToolDefinition<typeof NO_PARAMETERS> = {
   name: "wiki_graph",
   label: "Wiki graph",
   description: [
-    "Show the project wiki as a graph: every page with its title, how many pages link to it, how many it links to, and whether the catalogue reaches it.",
+    "Show the wiki in this workspace (`wiki/`) as a graph: every page with its title, how many pages link to it, how many it links to, and whether the catalogue reaches it.",
     "Use it to find the page worth reading, and to see which pages nothing points at.",
     "It reads only, and needs no index and no endpoint.",
   ].join(" "),
@@ -219,7 +219,7 @@ export const wikiLintTool: ToolDefinition<typeof NO_PARAMETERS> = {
   name: "wiki_lint",
   label: "Wiki lint",
   description: [
-    "Check the project wiki: orphan pages, dangling links, pages the catalogue does not reach, frontmatter problems, and pages whose cited source changed after the page was reviewed.",
+    "Check the wiki in this workspace (`wiki/`): orphan pages, dangling links, pages the catalogue does not reach, frontmatter problems, and pages whose cited source changed after the page was reviewed.",
     "It names the page and the specific problem, and it never edits anything.",
     "Sources that are URLs cannot be compared with a commit, so they are listed as unverified instead of passing silently.",
   ].join(" "),

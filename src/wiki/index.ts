@@ -1,6 +1,6 @@
 /**
- * The project wiki: pages in the workspace, `index.md` cataloguing them, and two read-only checks over
- * that structure (#26, build order step 12).
+ * The wiki in a workspace: pages under `wiki/`, `index.md` cataloguing them, and two read-only checks
+ * over that structure (#26, build order step 12).
  *
  * **A wiki here is not GitHub's wiki tab.** That is a page tree GitHub hosts, with no index and no lint,
  * and the spec decides to disable it unless it is used (§11, #37). A wiki this module reads is a

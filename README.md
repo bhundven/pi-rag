@@ -1,7 +1,8 @@
 # pi-rag
 
-A pi extension that gives a coding agent semantic search, code skeletons, usage lookup, a project
-wiki, and a quirk memory — running against local models over an OpenAI-compatible endpoint.
+A pi extension that gives a coding agent semantic search, code skeletons, usage lookup, a wiki kept
+in the repository, and a quirk memory — running against local models over an OpenAI-compatible
+endpoint.
 
 ## Status
 
