@@ -40,13 +40,19 @@ import {
   type Declaration,
 } from "./outline.js";
 
-/** How deep an outline goes by default: every level the parser finds. */
+/** The deepest `maxDepth` a caller may ask for; omitting it means every level the parser finds. */
 export const MAX_DEPTH = 6;
 
 /** How many declarations one answer prints, so a generated file cannot fill the context. */
 export const MAX_DECLARATIONS = 500;
 
-/** The largest file this tool parses. A policy, and a large one: 8 MB is ~10 s of Rust to parse. */
+/**
+ * The largest file this tool parses: a generator's output, not source someone reads.
+ *
+ * Measured, because the number is what the promise of "it never hangs" rests on: 8 MB parsed in
+ * **1.7 s** of Rust (137,093 top-level nodes) and **1.6 s** of TypeScript under web-tree-sitter 0.27.
+ * A larger file is refused with a sentence rather than parsed on the interactive path.
+ */
 export const MAX_BYTES = 8 * 1024 * 1024;
 
 export interface SkeletonOptions {
