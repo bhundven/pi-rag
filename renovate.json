@@ -42,6 +42,12 @@
       "description": "The system linters are pinned in .github/workflows/check.yml and restated in docs/SPEC.md §8; the regex managers below keep the pinned strings current.",
       "matchManagers": ["custom.regex"],
       "groupName": "system linters"
+    },
+    {
+      "description": "A numbered tag is not proof of a release. Measured 2026-12-22: fedora:46 and fedora:rawhide carried the same amd64 manifest digest (sha256:a7a36d48e90f...), so 46 was the development branch while `latest` matched 45. The base image tag is the e2e stack's reproducibility pin (docs/SPEC.md §7), so a major bump waits on the dashboard, where the release can be confirmed before anyone clicks. Python does not have this shape: it publishes pre-releases as `3.15-rc-alpine`, a distinct tag Renovate skips.",
+      "matchDatasources": ["docker"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
     }
   ],
   "customManagers": [
