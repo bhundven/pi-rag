@@ -57,7 +57,7 @@ jobs:
           gobin="$(go env GOPATH)/bin"
           export PATH="$PATH:$gobin"
           echo "$gobin" >> "$GITHUB_PATH"
-          pip install --quiet yamllint
+          pip install --quiet yamllint==1.38.0
           hadolint --version && actionlint --version && yamllint --version
 
       - name: lint (docker)
