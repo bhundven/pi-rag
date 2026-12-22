@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 (2026-12-22)
+
+## What's Changed
+* feat(usages): find_usages, a lexical scan that names what it cannot tell apart by @bhundven in https://github.com/bhundven/pi-rag/pull/144
+
+
+**Full Changelog**: https://github.com/bhundven/pi-rag/compare/v0.6.1...v0.7.0
+
 ## 0.6.1 (2026-12-22)
 
 ## What's Changed
