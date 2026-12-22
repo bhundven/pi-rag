@@ -193,20 +193,29 @@ describe("search_semantic", () => {
 
     expect(answer.isError).toBe(false);
     expect(answer.details.kind).toBe("results");
-    expect(text(answer).split("\n")).toEqual([
-      "src/a.ts:1-2  0.995",
-      "src/b.ts:1-2  0.980",
-    ]);
+    // The score is now the fused one (small by construction: 1/(60+rank)), and each line ends with the
+    // legs that found it and their ranks — the part `docs/SPEC.md` §5 asks for, and the part the model
+    // can actually see.
+    const lines = text(answer).split("\n");
+    expect(lines).toHaveLength(2);
+    for (const line of lines)
+      expect(line).toMatch(/^src\/[ab]\.ts:1-2  0\.\d{3}  vector#\d$/u);
+    expect(lines[0]).toContain("src/a.ts");
+    expect(lines[0]).toContain("vector#1");
     // The payload carries the same three facts, so a caller does not parse prose to get them.
     expect(answer.details.hits[0]).toMatchObject({
       path: "src/a.ts",
       startLine: 1,
       endLine: 2,
     });
-    expect(answer.details.hits[0]?.score).toBeCloseTo(0.995, 3);
-    expect(answer.details.hits[1]?.score).toBeLessThan(
-      answer.details.hits[0]?.score ?? 0,
+    // Fused scores are 1/(60+rank) sums, so they are small and close together; what must hold is that
+    // they descend and that the per-leg ranks are there for a caller that wants to know why.
+    expect(answer.details.hits[0]?.score).toBeGreaterThan(
+      answer.details.hits[1]?.score ?? 0,
     );
+    expect(answer.details.hits[0]?.sources).toEqual([
+      { leg: "vector", rank: 1, score: expect.closeTo(0.995, 3) },
+    ]);
     expect(client.calls).toBe(1);
   });
 

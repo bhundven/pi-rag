@@ -70,6 +70,20 @@ export {
 } from "./search/index.js";
 
 export {
+  capPerFile,
+  DEFAULT_MERGE_GAP,
+  DEFAULT_PER_FILE_CAP,
+  DEFAULT_RANK_CONSTANT,
+  fuse,
+  mergeAdjacent,
+  reciprocalRankFusion,
+  type FusedHit,
+  type FusionOptions,
+  type Leg,
+  type LegMatch,
+} from "./search/fusion.js";
+
+export {
   matchesScope,
   retrieve,
   type Retrieval,

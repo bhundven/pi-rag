@@ -38,7 +38,7 @@ import {
   stateDir,
   type Freshness,
 } from "../indexer/index.js";
-import { openStore, StoreError, type SearchHit } from "../store/index.js";
+import { openStore, StoreError } from "../store/index.js";
 
 import { searchOptionsFrom } from "./index.js";
 import { retrieve, type Retrieval, type Scope } from "./retrieval.js";
@@ -62,12 +62,25 @@ export interface SemanticSearchOptions {
   readonly manifestPath?: string;
 }
 
-/** One result line's worth of detail, for a caller that wants the payload rather than the prose. */
+/**
+ * One result line's worth of detail, for a caller that wants the payload rather than the prose.
+ *
+ * `sources` is the part `docs/SPEC.md` §5 asks for: a cosine and a BM25 score are not comparable, but
+ * their ranks are, so each leg that matched says at what rank. It is in `content` as well as here
+ * because `details` is persisted for the UI and programmatic callers but is **not** what the model
+ * reads — so a leg that only appeared there would be invisible to the agent that needs it.
+ */
 export interface SemanticHit {
   readonly path: string;
   readonly startLine: number;
   readonly endLine: number;
+  /** Reciprocal rank fusion score. Orders this query's results, and means nothing across queries. */
   readonly score: number;
+  readonly sources: readonly {
+    readonly leg: string;
+    readonly rank: number;
+    readonly score: number;
+  }[];
 }
 
 export interface SemanticSearchDetails {
@@ -123,13 +136,28 @@ function result(
   };
 }
 
-/** One line per hit: the file, the 1-based line range, and the score, in that order. */
-export function formatHit(hit: SearchHit): string {
+/**
+ * One line per hit: file, 1-based line range, fused score, and which legs found it at what rank.
+ *
+ * `src/store/index.ts:64-76  0.032  vector#1+keyword#3` — the score orders the results, and the legs
+ * say why. The leg list is last so a reader can stop after the score, and `+` joins them because a
+ * result found by both legs is one result, not two.
+ */
+export function formatHit(hit: {
+  readonly path: string;
+  readonly startLine: number;
+  readonly endLine: number;
+  readonly score: number;
+  readonly matches: readonly { readonly leg: string; readonly rank: number }[];
+}): string {
   const lines =
     hit.startLine === hit.endLine
       ? `${hit.startLine}`
       : `${hit.startLine}-${hit.endLine}`;
-  return `${hit.path}:${lines}  ${hit.score.toFixed(3)}`;
+  const legs = hit.matches
+    .map((match) => `${match.leg}#${String(match.rank)}`)
+    .join("+");
+  return `${hit.path}:${lines}  ${hit.score.toFixed(3)}  ${legs}`;
 }
 
 function plural(count: number, one: string, many: string): string {
@@ -335,6 +363,11 @@ export async function semanticSearch(
     startLine: hit.startLine,
     endLine: hit.endLine,
     score: hit.score,
+    sources: hit.matches.map((match) => ({
+      leg: match.leg,
+      rank: match.rank,
+      score: match.score,
+    })),
   }));
   const body =
     hits.length === 0 ? "no results" : found.hits.map(formatHit).join("\n");

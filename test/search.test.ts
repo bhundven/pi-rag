@@ -10,8 +10,18 @@ describe("the ranking half of the corpus decision", () => {
     const defaults = searchOptionsFrom(resolveConfig());
     expect(defaults.rankTests).toBe(true);
     expect(rankable("test/chunk.test.ts", defaults)).toBe(true);
-    expect(rankable("test/chunk.test.ts", { rankTests: false })).toBe(false);
-    expect(rankable("src/chunk/index.ts", { rankTests: false })).toBe(true);
+    expect(
+      rankable("test/chunk.test.ts", {
+        ...searchOptionsFrom(resolveConfig()),
+        rankTests: false,
+      }),
+    ).toBe(false);
+    expect(
+      rankable("src/chunk/index.ts", {
+        ...searchOptionsFrom(resolveConfig()),
+        rankTests: false,
+      }),
+    ).toBe(true);
   });
 
   it("reads the setting from every layer, including a quoted boolean in a file", () => {

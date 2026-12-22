@@ -2,9 +2,9 @@
   "profile": "host",
   "model": "Qwen3-Embedding-0.6B-Q8_0.gguf",
   "corpus": {
-    "files": 55,
-    "chunks": 196,
-    "digest": "0cbbb832ecb3d64f"
+    "files": 76,
+    "chunks": 325,
+    "digest": "33b0845041fc0443"
   },
   "chunking": {
     "maxChars": 2000,
@@ -14,9 +14,9 @@
     "rankTests": true
   },
   "metrics": {
-    "recall@3": 0.74,
-    "recall@5": 0.86,
-    "mrr": 0.6746
+    "recall@3": 0.86,
+    "recall@5": 0.88,
+    "mrr": 0.734
   },
   "perQuery": {
     "config-unknown-key": {
@@ -25,18 +25,18 @@
       "recall5": true
     },
     "config-report": {
-      "rr": 0.5,
-      "recall3": true,
-      "recall5": true
-    },
-    "config-neutral-default": {
       "rr": 1,
       "recall3": true,
       "recall5": true
     },
+    "config-neutral-default": {
+      "rr": 0.5,
+      "recall3": true,
+      "recall5": true
+    },
     "chunk-window": {
-      "rr": 0.25,
-      "recall3": false,
+      "rr": 1,
+      "recall3": true,
       "recall5": true
     },
     "chunk-binary": {
@@ -80,8 +80,8 @@
       "recall5": true
     },
     "build-order": {
-      "rr": 0.25,
-      "recall3": false,
+      "rr": 1,
+      "recall3": true,
       "recall5": true
     },
     "package-check": {
@@ -90,7 +90,7 @@
       "recall5": true
     },
     "ci-gate": {
-      "rr": 0.0833,
+      "rr": 0,
       "recall3": false,
       "recall5": false
     },
@@ -100,14 +100,14 @@
       "recall5": true
     },
     "released-version": {
-      "rr": 0.1,
+      "rr": 0,
       "recall3": false,
       "recall5": false
     },
     "config-layer-precedence": {
-      "rr": 0.1667,
-      "recall3": false,
-      "recall5": false
+      "rr": 0.5,
+      "recall3": true,
+      "recall5": true
     },
     "config-key-registry": {
       "rr": 1,
@@ -130,12 +130,12 @@
       "recall5": true
     },
     "config-typo-suggestion": {
-      "rr": 0.25,
-      "recall3": false,
+      "rr": 0.5,
+      "recall3": true,
       "recall5": true
     },
     "chunk-content-kind": {
-      "rr": 0.5,
+      "rr": 1,
       "recall3": true,
       "recall5": true
     },
@@ -145,7 +145,7 @@
       "recall5": true
     },
     "embed-batch-planning": {
-      "rr": 0.5,
+      "rr": 1,
       "recall3": true,
       "recall5": true
     },
@@ -155,12 +155,12 @@
       "recall5": true
     },
     "config-url-invalid": {
-      "rr": 0.05,
+      "rr": 0,
       "recall3": false,
       "recall5": false
     },
     "config-missing-value": {
-      "rr": 0.5,
+      "rr": 1,
       "recall3": true,
       "recall5": true
     },
@@ -170,22 +170,22 @@
       "recall5": true
     },
     "embed-error-codes": {
-      "rr": 0.25,
+      "rr": 0,
       "recall3": false,
-      "recall5": true
+      "recall5": false
     },
     "chunk-empty-file": {
-      "rr": 0.5,
+      "rr": 0.3333,
       "recall3": true,
       "recall5": true
     },
     "chunk-overlap": {
-      "rr": 0.25,
+      "rr": 0,
       "recall3": false,
-      "recall5": true
+      "recall5": false
     },
     "embed-texts-per-request": {
-      "rr": 0.5,
+      "rr": 1,
       "recall3": true,
       "recall5": true
     },
@@ -195,12 +195,12 @@
       "recall5": true
     },
     "test-config-tmpfile": {
-      "rr": 1,
+      "rr": 0.3333,
       "recall3": true,
       "recall5": true
     },
     "test-embed-transport": {
-      "rr": 1,
+      "rr": 0.5,
       "recall3": true,
       "recall5": true
     },
@@ -210,12 +210,12 @@
       "recall5": true
     },
     "release-assets": {
-      "rr": 0.5,
+      "rr": 1,
       "recall3": true,
       "recall5": true
     },
     "release-please-pr": {
-      "rr": 1,
+      "rr": 0.5,
       "recall3": true,
       "recall5": true
     },
@@ -225,7 +225,7 @@
       "recall5": true
     },
     "dependabot-schedule": {
-      "rr": 0.5,
+      "rr": 1,
       "recall3": true,
       "recall5": true
     },
@@ -235,24 +235,24 @@
       "recall5": true
     },
     "hadolint-config": {
-      "rr": 0.25,
-      "recall3": false,
-      "recall5": true
-    },
-    "store-choice": {
       "rr": 1,
       "recall3": true,
       "recall5": true
     },
+    "store-choice": {
+      "rr": 0.5,
+      "recall3": true,
+      "recall5": true
+    },
     "scheduling-preempt": {
-      "rr": 0.0714,
-      "recall3": false,
-      "recall5": false
+      "rr": 0.5,
+      "recall3": true,
+      "recall5": true
     },
     "describe-image-asks": {
-      "rr": 0.1667,
+      "rr": 0.2,
       "recall3": false,
-      "recall5": false
+      "recall5": true
     },
     "accessibility-commitments": {
       "rr": 1,
@@ -260,12 +260,12 @@
       "recall5": true
     },
     "security-private-report": {
-      "rr": 0.5,
+      "rr": 0.3333,
       "recall3": true,
       "recall5": true
     },
     "pr-template": {
-      "rr": 0.0909,
+      "rr": 0,
       "recall3": false,
       "recall5": false
     }

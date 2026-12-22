@@ -163,6 +163,24 @@ export const KEYS: readonly KeySpec[] = [
       "let test files appear in search results; off is for a repository where tests crowd out source",
   },
   {
+    path: "search.perFileCap",
+    type: "integer",
+    fallback: 3,
+    minimum: 0,
+    env: "PI_RAG_SEARCH_PER_FILE_CAP",
+    summary:
+      "at most this many chunks of one file in a result; 0 means no cap (§25's measurement sets the default)",
+  },
+  {
+    path: "search.mergeAdjacentChars",
+    type: "integer",
+    fallback: 200,
+    minimum: 0,
+    env: "PI_RAG_SEARCH_MERGE_ADJACENT_CHARS",
+    summary:
+      "join same-file results whose gap is at most this many characters; 0 disables the merge",
+  },
+  {
     path: "index.dir",
     type: "string",
     fallback: "",
