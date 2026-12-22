@@ -300,7 +300,8 @@ export async function fileSkeleton(
   );
   return outline(
     path,
-    regexOutline(content, flavor),
+    // One past the limit, so the answer can say the file has more without building the rest of them.
+    regexOutline(content, flavor, MAX_DECLARATIONS + 1),
     maxDepth,
     choice.language,
     choice.grammar,
@@ -336,7 +337,7 @@ function outline(
     // "more than", because the walk stops one entry past the limit rather than counting a generated
     // file's thousands of declarations: an exact number would mean reading all of them anyway.
     notes.push(
-      `${path} has more than ${String(MAX_DECLARATIONS)} declarations and the first ${String(MAX_DECLARATIONS)} are shown; raise maxDepth to narrow the list`,
+      `${path} has more than ${String(MAX_DECLARATIONS)} declarations and the first ${String(MAX_DECLARATIONS)} are shown; a lower maxDepth shows fewer levels`,
     );
   }
 

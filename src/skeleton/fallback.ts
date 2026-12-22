@@ -71,7 +71,7 @@ function clean(text: string): string | undefined {
 }
 
 /**
- * The declarations a regex can see, in line order.
+ * The declarations a regex can see, in line order, up to `limit`.
  *
  * Entries carry the line they were found on as both ends of their range: a regex knows where a
  * declaration starts and nothing about where it ends, and inventing an end would be worse than saying
@@ -80,11 +80,16 @@ function clean(text: string): string | undefined {
 export function regexOutline(
   text: string,
   flavor: FallbackFlavor,
+  limit = Number.POSITIVE_INFINITY,
 ): Declaration[] {
   const lines = text.split("\n");
-  if (flavor === "keys") return keysOutline(lines);
+  if (flavor === "keys") return keysOutline(lines, limit);
   const found: Declaration[] = [];
-  for (let index = 0; index < lines.length; index += 1) {
+  for (
+    let index = 0;
+    index < lines.length && found.length < limit;
+    index += 1
+  ) {
     const line = lines[index] ?? "";
     const entry = flavor === "headings" ? headingOf(line) : keywordOf(line);
     if (entry === undefined) continue;
@@ -136,10 +141,14 @@ function keywordOf(
  * "top level". Measuring from the shallowest match is what makes one rule answer for both without a
  * per-format guess.
  */
-function keysOutline(lines: readonly string[]): Declaration[] {
+function keysOutline(lines: readonly string[], limit: number): Declaration[] {
   const matches: { name: string; indent: number; line: number }[] = [];
   let base = Number.POSITIVE_INFINITY;
-  for (let index = 0; index < lines.length; index += 1) {
+  for (
+    let index = 0;
+    index < lines.length && matches.length < limit;
+    index += 1
+  ) {
     const match = KEY.exec(lines[index] ?? "");
     if (match === null) continue;
     const name = clean(match[2] ?? match[3] ?? match[4] ?? "");
