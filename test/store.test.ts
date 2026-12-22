@@ -43,6 +43,7 @@ function record(
     startLine: 1,
     endLine: 1,
     text,
+    declares: false,
     vector,
   };
 }

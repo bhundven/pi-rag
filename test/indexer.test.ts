@@ -210,6 +210,20 @@ describe("the indexer", () => {
     store.close();
   });
 
+  it("records whether a chunk opens a declaration, so a boost needs no file read", async () => {
+    write("src/a.ts", "export function alpha(): number {\n  return 1;\n}\n");
+    write("docs/b.md", "The parser reads tokens and returns them.\n");
+    stage("src/a.ts", "docs/b.md");
+    await indexWorkspace(options());
+
+    const store = await openIndex();
+    const [code] = store.keywordSearch("alpha", 5);
+    const [prose] = store.keywordSearch("tokens", 5);
+    expect(code?.declares).toBe(true);
+    expect(prose?.declares).toBe(false);
+    store.close();
+  });
+
   it("does no work when nothing changed, by content hash", async () => {
     write("src/a.ts", "export const alpha = 1;\n");
     stage("src/a.ts");

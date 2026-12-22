@@ -2,9 +2,9 @@
   "profile": "host",
   "model": "Qwen3-Embedding-0.6B-Q8_0.gguf",
   "corpus": {
-    "files": 76,
-    "chunks": 325,
-    "digest": "33b0845041fc0443"
+    "files": 78,
+    "chunks": 330,
+    "digest": "fd0754cab04defb7"
   },
   "chunking": {
     "maxChars": 2000,
@@ -14,9 +14,9 @@
     "rankTests": true
   },
   "metrics": {
-    "recall@3": 0.86,
+    "recall@3": 0.82,
     "recall@5": 0.88,
-    "mrr": 0.734
+    "mrr": 0.6863
   },
   "perQuery": {
     "config-unknown-key": {
@@ -80,12 +80,12 @@
       "recall5": true
     },
     "build-order": {
-      "rr": 1,
-      "recall3": true,
+      "rr": 0.25,
+      "recall3": false,
       "recall5": true
     },
     "package-check": {
-      "rr": 1,
+      "rr": 0.5,
       "recall3": true,
       "recall5": true
     },
@@ -195,7 +195,7 @@
       "recall5": true
     },
     "test-config-tmpfile": {
-      "rr": 0.3333,
+      "rr": 0.5,
       "recall3": true,
       "recall5": true
     },
@@ -205,7 +205,7 @@
       "recall5": true
     },
     "test-version": {
-      "rr": 1,
+      "rr": 0.5,
       "recall3": true,
       "recall5": true
     },
@@ -235,7 +235,7 @@
       "recall5": true
     },
     "hadolint-config": {
-      "rr": 1,
+      "rr": 0.5,
       "recall3": true,
       "recall5": true
     },
@@ -245,8 +245,8 @@
       "recall5": true
     },
     "scheduling-preempt": {
-      "rr": 0.5,
-      "recall3": true,
+      "rr": 0.2,
+      "recall3": false,
       "recall5": true
     },
     "describe-image-asks": {

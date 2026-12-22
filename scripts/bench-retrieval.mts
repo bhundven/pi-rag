@@ -128,6 +128,14 @@ const compareRankTests = args.has("--compare-rank-tests");
  * replaces. Without it, "fusion helps" is an opinion about RRF rather than a number from this corpus.
  */
 const compareLegs = args.has("--compare-legs");
+/**
+ * The declaration boost is kept only while it pays (`docs/SPEC.md` §5). This runs the same corpus and
+ * vectors with the boost off and at one weight, so "it helps" is a delta from this corpus rather than a
+ * figure inherited from another project.
+ */
+const compareBoost = args.has("--compare-boost");
+/** The weight the comparison tries, in percent. Chosen to be a real nudge, not a reordering sledgehammer. */
+const BOOST_PERCENT = 100;
 const corpusRoot = process.env["BENCH_CORPUS"] ?? process.cwd();
 const goldenPath =
   process.env["BENCH_GOLDEN"] ?? join(corpusRoot, "bench/golden/pi-rag.json");
@@ -764,6 +772,49 @@ async function main(): Promise<number> {
       );
     if (moved.length > 0)
       process.stdout.write(`  rank changes: ${moved.join("; ")}\n`);
+  }
+
+  if (compareBoost) {
+    const without = await rankOnce({
+      ...searchOptions,
+      declarationBoost: 0,
+    });
+    const withBoost = await rankOnce({
+      ...searchOptions,
+      declarationBoost: BOOST_PERCENT,
+    });
+    const row = (
+      label: string,
+      entry: { metrics: Metrics; ms: number },
+    ): string =>
+      `  ${label.padEnd(46)}recall@3 ${entry.metrics["recall@3"].toFixed(3)}  ` +
+      `recall@5 ${entry.metrics["recall@5"].toFixed(3)}  mrr ${entry.metrics.mrr.toFixed(3)}  ` +
+      `rank ${entry.ms} ms\n`;
+    process.stdout.write(
+      `\ndeclaration boost — same corpus, same vectors, only search.declarationBoost differs:\n` +
+        row("off", without) +
+        row(`+${String(BOOST_PERCENT)}% on declaration chunks`, withBoost),
+    );
+    const flippedUp = withBoost.rows
+      .filter(
+        (entry, index) =>
+          entry.recall3 && !(without.rows[index]?.recall3 ?? false),
+      )
+      .map((entry) => entry.id);
+    const flippedDown = withBoost.rows
+      .filter(
+        (entry, index) =>
+          !entry.recall3 && (without.rows[index]?.recall3 ?? false),
+      )
+      .map((entry) => entry.id);
+    if (flippedUp.length > 0)
+      process.stdout.write(
+        `  into the top 3 with the boost: ${flippedUp.join(", ")}\n`,
+      );
+    if (flippedDown.length > 0)
+      process.stdout.write(
+        `  out of the top 3 with the boost: ${flippedDown.join(", ")}\n`,
+      );
   }
 
   // The measurement #25 exists for: the fused ranking against the vector-only one it replaces. Same

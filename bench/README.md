@@ -278,14 +278,14 @@ vectors, one flag different (`npm run bench:retrieval -- --compare-legs`).
 
 | ranking | recall@3 | recall@5 | MRR |
 |---|---|---|---|
-| vector + keyword, fused | **0.860** | **0.880** | **0.734** |
-| vector only | 0.820 | 0.860 | 0.647 |
+| vector + keyword, fused | **0.820** | **0.880** | **0.686** |
+| vector only | 0.800 | 0.860 | 0.624 |
 
-325 chunks from 76 files, 50 queries, `Qwen3-Embedding-0.6B-Q8_0.gguf` on the iGPU (gpu mean 93%,
-max 97%, 201 samples), Fedora 45, corpus digest `f3b91949cf675372`. Fusion gains **three queries at
-recall@3** (`package-check`, `config-layer-precedence`, `scheduling-preempt`) and loses **one**
-(`embed-error-codes`): **+0.040 recall@3**, +0.020 recall@5, and MRR **0.647 → 0.734**, which is the
-ordering of the tail a fused rank is supposed to improve.
+330 chunks from 78 files, 50 queries, `Qwen3-Embedding-0.6B-Q8_0.gguf` on the iGPU (gpu mean 93%,
+max 97%, 208 samples), Fedora 45, corpus digest `fd0754cab04defb7`. Fusion is neutral at recall@3 and
+gains **+0.020 recall@3, +0.020 recall@5 and +0.062 MRR**, which is the ordering of the tail a fused rank is supposed to
+improve. Absolute numbers move with the corpus — every source file added since #100's table changed chunk
+boundaries — which is why each table names its digest.
 
 Two notes on trusting these numbers:
 
@@ -295,6 +295,34 @@ Two notes on trusting these numbers:
   `src/search/fusion.ts`, and a reimplementation in the bench would have measured the reimplementation.
 - `--compare-legs` also serves the next decision. The declaration boost and the rerank (#25's remainder)
   get the same treatment: a flag, one run, and a delta that either justifies them or does not.
+
+## The declaration boost, measured: neutral here, so it defaults off (#25)
+
+`search.declarationBoost` multiplies a declaration chunk's fused score by `1 + percent/100`. The boost is
+kept only while it pays (§5), and on this corpus it does not pay:
+
+| setting | recall@3 | recall@5 | MRR |
+|---|---|---|---|
+| off (default) | 0.800 | 0.900 | 0.679 |
+| +100% on declaration chunks | 0.800 | 0.900 | 0.679 |
+
+327 chunks from 77 files, 50 queries, same model and iGPU (gpu mean 93%, max 97%, 208 samples), digest
+`3445a42cc3c0f738` — the run that measured the boost, kept at the corpus it was taken on rather than
+re-taken after this file's own text changed the digest again. **No query moved**, at a weight that is a large reordering rather than a nudge: fused
+scores are `1/(60+rank)` sums (~0.016), so doubling one lifts a declaration chunk over the whole tail of
+the list. The conclusion is about the corpus, not the feature: this golden set's answers are either
+already declarations or are found for reasons a declaration flag does not describe.
+
+Two things follow:
+
+- the default is **0**, so a repository gets fusion without an unmeasured nudge, and the knob is there for
+  a corpus that measures a benefit;
+- the quoted "+0.067 recall@5, +0.083 MRR" in #25 did not reproduce here. Recorded as a non-result
+  because a number inherited from another project is exactly what this file exists to replace, and a
+  feature that ships on someone else's measurement is the failure mode the spec's §5 rule names.
+
+The classifier behind it is deliberately shallow—a line starting with a declaration keyword—because the
+real answer is tree-sitter's (#28). When that lands, the same `--compare-boost` run decides again.
 
 ## The store's open, verify and repair cost (#24)
 

@@ -21,6 +21,8 @@ export interface SearchOptions {
   readonly perFileCap: number;
   /** `search.mergeAdjacentChars`: join same-file results at most this many characters apart. */
   readonly mergeGapChars: number;
+  /** `search.declarationBoost`: percent added to a declaration chunk's fused score; 0 disables it. */
+  readonly declarationBoost: number;
 }
 
 /** The search settings, read from the resolved configuration. */
@@ -35,6 +37,7 @@ export function searchOptionsFrom(config: ResolvedConfig): SearchOptions {
     rankTests,
     perFileCap: integerValue(config, "search.perFileCap"),
     mergeGapChars: integerValue(config, "search.mergeAdjacentChars"),
+    declarationBoost: integerValue(config, "search.declarationBoost"),
   };
 }
 

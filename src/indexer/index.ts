@@ -22,6 +22,7 @@ import { readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
 import { chunk, type ChunkOptions } from "../chunk/index.js";
+import { looksLikeDeclaration } from "../search/declaration.js";
 import {
   isCorpusExcluded,
   isIndexable,
@@ -277,6 +278,7 @@ export async function indexWorkspace(
         startLine: piece.startLine,
         endLine: piece.endLine,
         text: piece.text,
+        declares: looksLikeDeclaration(piece.text),
         vector: [],
       });
     }

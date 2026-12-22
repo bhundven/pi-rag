@@ -49,6 +49,8 @@ export interface FusedHit {
   readonly score: number;
   /** Every leg that produced this chunk, best rank first. Never empty. */
   readonly matches: readonly LegMatch[];
+  /** Recorded at index time: the chunk opens a declaration (#25's boost ranks on it). */
+  readonly declares: boolean;
 }
 
 export interface FusionOptions {
@@ -60,6 +62,13 @@ export interface FusionOptions {
   readonly mergeGap?: number | undefined;
   /** RRF's rank constant. 60 is the value in the literature and the default here. */
   readonly rankConstant?: number | undefined;
+  /**
+   * Multiply the fused score of a declaration chunk by `1 + declarationBoost`. `0` (the default) turns
+   * the boost off. It is a **multiplier on the fused score** rather than a rank adjustment, so it moves a
+   * result past its neighbours without renumbering everybody, and a result found by two legs still beats a
+   * result found by one.
+   */
+  readonly declarationBoost?: number | undefined;
 }
 
 /**
@@ -114,6 +123,7 @@ export function reciprocalRankFusion(
       endLine: hit.endLine,
       score,
       matches: matches.toSorted((left, right) => left.rank - right.rank),
+      declares: hit.declares,
     }))
     .toSorted(
       (left, right) =>
@@ -178,6 +188,7 @@ export function mergeAdjacent(
         endLine: Math.max(previous.endLine, hit.endLine),
         score: Math.max(previous.score, hit.score),
         matches: matches.toSorted((left, right) => left.rank - right.rank),
+        declares: previous.declares || hit.declares,
       };
     } else {
       merged.push(hit);
@@ -199,7 +210,23 @@ export function fuse(
   options: FusionOptions,
 ): FusedHit[] {
   const fused = reciprocalRankFusion(legs, options.rankConstant);
-  const capped = capPerFile(fused, options.perFileCap);
+  const boost = options.declarationBoost ?? 0;
+  const boosted =
+    boost === 0
+      ? fused
+      : fused.map((hit) =>
+          hit.declares ? { ...hit, score: hit.score * (1 + boost) } : hit,
+        );
+  // Re-sorted after the boost: the multiplier only means anything if the order follows it, and a boost
+  // large enough to matter always reorders something.
+  const ordered =
+    boost === 0
+      ? boosted
+      : boosted.toSorted(
+          (left, right) =>
+            right.score - left.score || left.path.localeCompare(right.path),
+        );
+  const capped = capPerFile(ordered, options.perFileCap);
   const merged = mergeAdjacent(capped, options.mergeGap);
   return merged.slice(0, Math.max(0, options.k));
 }
