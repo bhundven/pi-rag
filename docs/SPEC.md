@@ -1244,6 +1244,18 @@ Exercised end to end on 2026-12-21, `v0.1.0` being the first:
 | tag and release | tag `v0.1.0` on the release commit; the release object itself was created later, by hand |
 | what did **not** work | the release-creation phase, twice: a 422 `Invalid previous_tag parameter`, then a silent no-op |
 
+Exercised unattended on 2026-12-22, `v0.3.0` being the first release the automation completed:
+
+| step | result |
+|---|---|
+| PR opened by release-please | #96, branch `release-please--branches--main--components--pi-rag`, `chore(main): release 0.3.0`, four files bumped |
+| its checks | all four, `check` and `analyze` included, from `RELEASE_PLEASE_TOKEN` |
+| merge → release | one run: `Building releases` → `Found pull request #96` → release `v0.3.0` published, tag on the merge commit `a3dc765`, **no manual step** |
+| label | #96 went `autorelease: pending` → `tagged` by the same run |
+| phase 2 | `Found release for path ., v0.3.0`, opened no PR, and **no 422** |
+| guard step | `ok: no merged release PR is left pending` |
+| assets and publish | `release.yml` ran from `release: published`: tarball and `SHA256SUMS` attached, GitHub Packages published, npmjs skipped because `NPM_PUBLISH_ENABLED` is unset |
+
 The tag format, and why changing it afterwards is costly, is covered in **Artefacts and registries**.
 What went wrong at creation, and the two guards that now make it loud, is the next section.
 
