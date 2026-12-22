@@ -1167,10 +1167,12 @@ with a different suite reports clean on code CI rejects.
 lockfile.
 
 **Renovate** — `renovate.json`: npm, GitHub Actions, `dockerfile` and `docker-compose`, plus regex
-managers over the tool versions pinned in `.github/workflows/check.yml`, so the pin and §8's table move
-together. Non-major updates group into one PR; at most **5 open** and **2 an hour**, because each one
-runs the whole gate and an open PR is rebase work for Renovate too. `rebaseWhen: conflicted` rather than
-behind-base-branch, since branch protection does not require an up-to-date branch. Four things wait on
+managers over the three tool versions pinned in `.github/workflows/check.yml`, so CI's pins stay current
+without a manifest to read. §8's toolchain table is a different record — what the *reference machine*
+has installed — and a human keeps it in step, which is why that table names versions and this paragraph
+names the workflow. Non-major updates group into one PR; at most **5 open** and **2 an hour**, because
+each one runs the whole gate and an open PR is rebase work for Renovate too. `rebaseWhen: conflicted`
+rather than behind-base-branch, since branch protection does not require an up-to-date branch. Four things wait on
 the Dependency Dashboard instead of arriving on their own: the `web-tree-sitter` /
 `@vscode/tree-sitter-wasm` pair, TypeScript and `oxlint` majors **and** minors, any new runtime
 dependency, and any docker major (see §7's `fedora:46` measurement).
