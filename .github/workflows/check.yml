@@ -71,6 +71,9 @@ jobs:
       - name: lint (workflows and yaml)
         run: npm run lint:yaml
 
+      - name: lint (wiki)
+        run: npm run lint:wiki
+
       - name: format
         run: npm run format
 
