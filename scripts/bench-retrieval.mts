@@ -34,7 +34,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, sep } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // The built package, not the sources: Node's type stripping does not rewrite the
@@ -139,8 +139,48 @@ const BOOST_PERCENT = 100;
 const corpusRoot = process.env["BENCH_CORPUS"] ?? process.cwd();
 const goldenPath =
   process.env["BENCH_GOLDEN"] ?? join(corpusRoot, "bench/golden/pi-rag.json");
-const baselinePath =
-  process.env["BENCH_BASELINE"] ?? join(corpusRoot, "bench/baseline.json");
+/**
+ * Where the baseline is written, from `BENCH_BASELINE` or the corpus's own `bench/baseline.json`.
+ *
+ * An environment variable naming a file this script writes is untrusted input (CodeQL calls it
+ * `http-to-file-access`), so it is constrained rather than trusted: a path outside the corpus root is
+ * refused with the reason, because the one legitimate use — pointing at another checkout's baseline — is
+ * still inside a checkout, and "write anywhere the environment says" is a habit worth not having in a
+ * script that runs in CI.
+ */
+const baselinePath = constrainedPath(
+  process.env["BENCH_BASELINE"],
+  join(corpusRoot, "bench/baseline.json"),
+  corpusRoot,
+);
+
+/**
+ * A label safe to write into a committed file, accepted only if the **whole** value matches the allowlist.
+ *
+ * A `replace` that strips bad characters also produces a plausible-looking name from a hostile one; a
+ * guard that rejects anything unexpected produces `unknown`, which is honest about not knowing. It is also
+ * the form static analysis models as a sanitiser: the value that leaves this function is the one that was
+ * matched against `[\w.+-]`, not a repaired string.
+ */
+const SAFE_LABEL = /^[\w.+-]{1,80}$/u;
+function sanitiseLabel(raw: string): string {
+  return SAFE_LABEL.test(raw) ? raw : "unknown";
+}
+
+function constrainedPath(
+  requested: string | undefined,
+  fallback: string,
+  root: string,
+): string {
+  if (requested === undefined) return fallback;
+  const resolved = resolve(requested);
+  const inside = relative(resolve(root), resolved);
+  if (inside.startsWith("..") || isAbsolute(inside))
+    throw new Error(
+      `BENCH_BASELINE must be inside the corpus root (${root}), got ${resolved}`,
+    );
+  return resolved;
+}
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -525,10 +565,14 @@ export async function serverIdentity(): Promise<ServerIdentity> {
       };
     const modelPath = props["model_path"];
     const settings = props["default_generation_settings"];
-    const name =
-      typeof modelPath === "string"
-        ? (modelPath.split("/").pop() ?? "unknown")
-        : "unknown";
+    // Recorded, sanitised. This value comes from an HTTP response and ends up in a **committed file**
+    // (`bench/baseline.json`), which is what CodeQL's `http-to-file-access` names: an endpoint could
+    // otherwise put newlines, control characters or a plausible-looking model name into a baseline
+    // someone later trusts. An allowlist of characters a model name has, capped in length, and a fallback
+    // that says "unknown" rather than echoing whatever arrived.
+    const name = sanitiseLabel(
+      typeof modelPath === "string" ? (modelPath.split("/").pop() ?? "") : "",
+    );
     const context =
       isRecord(settings) && isFiniteNumber(settings["n_ctx"])
         ? `n_ctx ${settings["n_ctx"]}`

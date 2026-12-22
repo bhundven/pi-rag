@@ -128,7 +128,7 @@ const lancedb: Candidate = {
     const lancedbModule = await import("@lancedb/lancedb");
     const db = await lancedbModule.connect(dir);
     let table: Awaited<ReturnType<typeof db.createTable>> | undefined;
-    let keywordOk = true;
+    let keywordSupported = true;
     return {
       async write(rows) {
         table = await db.createTable(
@@ -148,23 +148,24 @@ const lancedb: Candidate = {
         try {
           await table.createIndex("text", { config: lancedbModule.Index.fts() });
         } catch {
-          keywordOk = false;
+          keywordSupported = false;
         }
       },
       async vector(query, k) {
         const hits = (await table?.search(query).limit(k).toArray()) ?? [];
         return hits.map((hit) => readHit(hit, (row) => 1 - numberOf(row, "_distance")));
       },
-      ...(keywordOk
-        ? {
-            async keyword(query: string, k: number): Promise<Hit[]> {
-              const hits = (await table?.search(query, "fts").limit(k).toArray()) ?? [];
-              return hits.map((hit) =>
-                readHit(hit, (row) => (typeof row["_score"] === "number" ? row["_score"] : 0)),
-              );
-            },
-          }
-        : {}),
+      // Always a function, never a conditional spread: the flag is only known after `write()` has run, so
+      // a spread here is decided before it can change — CodeQL proved the condition constant and was right
+      // (#3). A store whose full-text index failed now throws at the call, where the report names it.
+      // `numberOf` for the score, as the vector path uses: a hit without a numeric score is a store bug
+      // worth naming rather than a silent 0 that looks like a weak match (`#84`).
+      async keyword(query: string, k: number): Promise<Hit[]> {
+        if (!keywordSupported)
+          throw new Error("full-text index unavailable: creating it failed");
+        const hits = (await table?.search(query, "fts").limit(k).toArray()) ?? [];
+        return hits.map((hit) => readHit(hit, (row) => numberOf(row, "_score")));
+      },
       async close() {},
     };
   },

@@ -201,8 +201,9 @@ async function crashSafety(kind: StoreName): Promise<string> {
     { env: { ...process.env, OPS_CHILD: "1", OPS_STORE: kind, OPS_DIR: dir }, timeout: 4000, encoding: "utf8" },
   );
   const killed = childProcess.error !== undefined || childProcess.status === null;
-  // What actually survived, and is it still usable?
-  let survived = "unreadable";
+  // What actually survived, and is it still usable? Declared without a value: the try and the catch both
+  // assign it, so an initial "unreadable" was a value nothing could read (#4).
+  let survived: string;
   try {
     const store = await REOPEN[kind](dir);
     const count = await store.count();

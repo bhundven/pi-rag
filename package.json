@@ -23,7 +23,8 @@
     "package:verify": "node --experimental-strip-types scripts/verify-package.mts",
     "bench:retrieval": "npm run build && node --experimental-strip-types scripts/bench-retrieval.mts",
     "bench:store": "npm run build && node --experimental-strip-types scripts/bench-store.mts",
-    "test:pi": "npm run build && node --experimental-strip-types scripts/test-pi.mts"
+    "test:pi": "npm run build && node --experimental-strip-types scripts/test-pi.mts",
+    "codeql": "scripts/codeql-local.sh"
   },
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "1.11.0",
