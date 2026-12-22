@@ -14,8 +14,8 @@
  *    grammar applies, the outline is the regex fallback *and* the answer names the language and says
  *    so — because "no declarations" for a Markdown file is indistinguishable from a file that has none,
  *    which is the defect the issue exists to prevent.
- * 3. **Only what was asked for is loaded.** One file's language, on first use, per process. Loading all
- *    15 grammars is 27 MB and is what "no preloading every grammar" forbids.
+ * 3. **Only what was asked for is loaded.** One file's language, on first use, per process; loading all
+ *    16 grammars is 20.7 MB and is what "no preloading every grammar" forbids.
  * 4. **A skeleton is not a file read.** Nothing here returns a body, and the answer is bounded: a
  *    generated file with thousands of declarations is truncated and says so.
  */

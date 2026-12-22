@@ -15,7 +15,8 @@
  *
  * The keyword rule is deliberately not shared with `../search/declaration.ts`: that one answers a yes/no
  * question per chunk and is tuned for a ranking multiplier, while this one has to produce a name. They
- * may converge when #25's classifier switches to tree-sitter; until then two readers, two needs.
+ * may converge when [#105](https://github.com/bhundven/pi-rag/issues/105) replaces the boost's shallow
+ * test with this parse; until then two readers, two needs.
  */
 import type { Declaration } from "./outline.js";
 

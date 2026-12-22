@@ -18,8 +18,9 @@
  * 3. A `node_modules` walk from this module's own directory — the last resort, for a layout neither
  *    resolution honours (a bundler, a hoisting scheme that moves the package out of reach).
  *
- * **Grammars load on first use, only for a language a caller actually outlined.** Loading all 17 is
- * 27 MB of wasm and ~200 ms, and a session that outlines one TypeScript file should not pay for Rust.
+ * **Grammars load on first use, only for a language a caller actually outlined.** The package ships 16
+ * grammars, 20.7 MB in total, and loading all of them takes 54 ms (three runs: 54, 32, 32) — a session
+ * that outlines one TypeScript file should not pay for Rust.
  * The cache is per process, which is per pi session: pi starts one process per session, so there is no
  * long-lived handle to invalidate.
  *
@@ -176,7 +177,7 @@ export interface GrammarDirectory {
   readonly notice: string | undefined;
 }
 
-/** True when the directory exists and holds at least one grammar this build recognises. */
+/** True when the directory exists and holds at least one `tree-sitter-*.wasm`. */
 export function hasGrammars(dir: string): boolean {
   try {
     if (!existsSync(dir)) return false;

@@ -174,8 +174,8 @@ describe("grammarFor", () => {
 
 describe("grammar loading", () => {
   it("loads only the language it is asked to outline", async () => {
-    // §4: do not preload every grammar. 15 grammars is 27 MB, and a session that outlines one Rust file
-    // should not pay for TypeScript.
+    // §4: do not preload every grammar. The 16 grammars are 20.7 MB, and a session that outlines one
+    // Rust file should not pay for TypeScript.
     resetGrammars();
     expect(loadedGrammars()).toEqual([]);
     const root = mkdtempSync(join(tmpdir(), "pi-rag-lazy-"));

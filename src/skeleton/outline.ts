@@ -3,8 +3,8 @@
  *
  * **What a declaration is, and why the table is per grammar.** A skeleton is for navigation, so it
  * lists what a reader would jump to: functions, types, members, and the containers they live in — not
- * every assignment. That question is grammatical, and the 15 grammars this build loads disagree about
- * node names, fields and which nodes hold members. So each grammar gets a table:
+ * every assignment. That question is grammatical, and the 15 grammars this build has rules for disagree
+ * about node names, fields and which nodes hold members. So each grammar gets a table:
  *
  * - `kinds` — node type to the word shown in the outline;
  * - `members` — for a declaration, the **field** holding its members. This is what keeps locals out: a

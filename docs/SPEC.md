@@ -145,7 +145,7 @@ falls back to a regex, so a TypeScript file reports "no declarations" and looks 
 runtime. Resolve it, in this order, and cache the result:
 
 1. `import.meta.resolve("@vscode/tree-sitter-wasm/package.json")`, then `../wasm` from it — honours
-   an `exports` map and needs no guessing. Verified: returns the directory with 17 grammars.
+   an `exports` map and needs no guessing. Verified: returns the directory with 16 grammars.
 2. `createRequire(import.meta.url).resolve(...)` and walk up to the package root — for a package
    that blocks `/package.json` in `exports`.
 3. A `node_modules` walk from the module's own directory as a last resort.
