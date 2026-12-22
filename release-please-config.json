@@ -2,11 +2,12 @@
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
   "release-type": "node",
   "include-component-in-tag": false,
+  "component": "pi-rag",
   "changelog-type": "github",
   "force-tag-creation": true,
   "bump-minor-pre-major": true,
   "bump-patch-for-minor-pre-major": false,
-  "separate-pull-requests": false,
+  "separate-pull-requests": true,
   "packages": {
     ".": {}
   }
