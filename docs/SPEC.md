@@ -46,7 +46,9 @@ server unnecessary for a real task. Build to that first.
   Every such value is a configuration key with a neutral default.
 - **No machine in the defaults.** No paths, hostnames, hardware, model names, ports, or private
   corpus names. A single setup is one use case among many.
-- **Three runtime dependencies maximum.** The previous version had three; treat growth as a cost.
+- **Three runtime dependencies maximum.** The previous version had three; treat growth as a cost. The
+  three are `sqlite-vec` (the store), `web-tree-sitter` (the parser) and `@vscode/tree-sitter-wasm` (the
+  grammars), so the budget is **spent**: a fourth has to displace one of them, not join them.
 
 ## 3. Measured facts — treat as given
 
@@ -143,7 +145,7 @@ falls back to a regex, so a TypeScript file reports "no declarations" and looks 
 runtime. Resolve it, in this order, and cache the result:
 
 1. `import.meta.resolve("@vscode/tree-sitter-wasm/package.json")`, then `../wasm` from it — honours
-   an `exports` map and needs no guessing. Verified: returns the directory with 17 grammars.
+   an `exports` map and needs no guessing. Verified: returns the directory with 16 grammars.
 2. `createRequire(import.meta.url).resolve(...)` and walk up to the package root — for a package
    that blocks `/package.json` in `exports`.
 3. A `node_modules` walk from the module's own directory as a last resort.
@@ -155,6 +157,24 @@ resolved path and an empty value means "resolve it" — never "disabled".
 **Degrade loudly, not silently.** If no grammar directory is found, say so once, name the affected
 languages, and state that outlines are regex-based — rather than returning "no declarations", which
 is indistinguishable from a file that has none.
+
+**The loader is `web-tree-sitter`, the grammars are `@vscode/tree-sitter-wasm`, and that pairing is
+measured.** `tree-sitter-wasms@0.1.13` was tried first and does not load under web-tree-sitter 0.27 — it
+fails in `getDylinkMetadata`, so its grammar ABI predates the loader. The VS Code package ships grammars
+at language ABI 14–15 that do load. Both packages are **runtime** dependencies, because a tool that
+needs them in a user's session cannot have them only in a checkout.
+
+**A grammar is chosen by extension, not by the corpus's language name**, because the two are different
+questions: a `.tsx` file is TypeScript to a search scope and the `tsx` grammar to a parser, and parsing
+JSX with the plain TypeScript grammar gives a sparse outline. **`.c` and `.h` parse with the C++
+grammar**, because no C grammar ships; C++ reads C source without errors, and the node types that
+matter are the same. The package has **no Markdown, JSON or YAML grammar**, so those three are the
+languages the regex fallback answers for — the case the loud notice exists for.
+
+**The regex fallback lists something, and says what.** Markdown gets its headings, JSON and YAML their
+keys, and anything else the lines that begin with a declaration keyword. It is deliberately weaker than
+the parse and the answer says so on every result, because a user who believes a regex outline will
+conclude a declaration is absent when it merely was not matched.
 
 **Configuration: no machine in the defaults.** See §2.
 
@@ -311,8 +331,9 @@ chunk's fused score; at +100% — a large reordering, since fused scores are `1/
 **no query** on this corpus. The default is therefore **0**, and the figure previously quoted here
 (+0.067 recall@5, +0.083 MRR) did not reproduce; the table and its digest are in
 [`bench/README.md`](../bench/README.md).
-The mechanism stays because it is a knob a corpus can measure, and because tree-sitter (#28) will replace
-its shallow "line starts with a declaration keyword" test with a real one; the same run decides again.
+The mechanism stays because it is a knob a corpus can measure, and because the parse now exists to replace
+its shallow "line starts with a declaration keyword" test — [#105](https://github.com/bhundven/pi-rag/issues/105)
+is that change, and the same run decides again.
 Table in [`bench/README.md`](../bench/README.md).
 
 The reranker is implemented (#25): `rerank.baseUrl`/`model`, `candidates` (20), `timeoutMs` (5,000),

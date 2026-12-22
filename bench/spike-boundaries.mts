@@ -16,11 +16,11 @@
  * **Nothing here is shipped.** It exists to produce the number `docs/SPEC.md` §5 asks for; if the
  * answer is "no movement", the simple window stays and this file goes with the spike.
  *
- * `web-tree-sitter` and `@vscode/tree-sitter-wasm` are **devDependencies**, not runtime ones: `npm ci`
- * provides them and the published package carries none of the 27 MB of grammars. They are committed
- * rather than installed ad hoc because `npm run check` lints this file — with the modules absent, the
- * dynamic-import type degrades to `any` and oxlint rejects it, which is exactly what happened on the
- * first CI run of this branch.
+ * `web-tree-sitter` and `@vscode/tree-sitter-wasm` are **runtime dependencies since #28**, so `npm ci`
+ * provides them and `get_file_skeleton` uses the same pairing. They are committed rather than installed
+ * ad hoc because `npm run check` lints this file — with the modules absent, the dynamic-import type
+ * degrades to `any` and oxlint rejects it, which is exactly what happened on the first CI run of this
+ * branch.
  *
  * `tree-sitter-wasms@0.1.13` was tried first and does not load under web-tree-sitter 0.27 — it fails
  * in `getDylinkMetadata`, so its grammar ABI predates the loader. `@vscode/tree-sitter-wasm` ships

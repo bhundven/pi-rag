@@ -146,6 +146,7 @@ each case writes a throwaway workspace, agent directory, session directory and s
 | no endpoint | §2's fail open: `details.kind` is `no-endpoint`, `isError` is `false`, and the text names `embed.baseUrl` and suggests grep |
 | a real result | settings file → index → store → query embed → scoped retrieval → `file:line(s)  score`, with `pathHints` still applied through pi |
 | `k: 0` | the TypeBox schema is wired: pi rejects it with `k: expected >= 1` and **the tool never runs** |
+| a skeleton | `get_file_skeleton` reaches pi, and the grammar package resolves **inside pi's process** from a workspace that is neither this package's directory nor its parent: `details.parser` is `tree-sitter`, the grammar is named, and the declarations carry their lines |
 
 Three facts that cost a run each, kept here so they cost nothing next time:
 
