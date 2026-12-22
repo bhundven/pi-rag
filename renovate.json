@@ -1,15 +1,10 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Two measured overrides, both with their reason in the PR that added them. ignorePaths repeats Renovate's default list minus **/test/** and **/tests/**, because the e2e Dockerfiles live there and docs/SPEC.md §7 relies on their base images staying current: without it Renovate extracts 9 package files and 40 dependencies, with it 12 and 43. prConcurrentLimit and prHourlyLimit are set below Renovate's defaults (10 open, 2/hour) because every dependency PR runs the whole gate, so three open at once is a review queue, not a flood.",
-  "extends": [
-    "config:recommended",
-    ":semanticCommits",
-    "schedule:monthly",
-    "group:allNonMajor"
-  ],
-  "prConcurrentLimit": 3,
-  "prHourlyLimit": 1,
-  "rebaseWhen": "behind-base-branch",
+  "description": "Three deliberate choices, each measured or read back rather than assumed. (1) ignorePaths repeats Renovate's default list minus **/test/** and **/tests/**, because the e2e Dockerfiles live there and docs/SPEC.md §7 relies on their base images staying current: without it Renovate extracts 9 package files and 40 dependencies, with it 12 and 43. (2) prConcurrentLimit is 5 and prHourlyLimit 2: every dependency PR runs the whole gate, and open PRs are work for Renovate too — a busy main means rebases, and a large queue means rate limits. (3) rebaseWhen is 'conflicted' rather than 'behind-base-branch', because branch protection does not require an up-to-date branch (required_status_checks.strict is false), so rebasing every open PR on every push to main buys nothing.",
+  "extends": ["config:recommended", ":semanticCommits", "group:allNonMajor"],
+  "prConcurrentLimit": 5,
+  "prHourlyLimit": 2,
+  "rebaseWhen": "conflicted",
   "ignorePaths": [
     "**/node_modules/**",
     "**/bower_components/**",
