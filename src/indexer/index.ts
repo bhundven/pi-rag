@@ -102,6 +102,18 @@ export interface IndexReport {
   readonly chunksWritten: number;
   /** Embedding requests the client made, summed over passes. */
   readonly requests: number;
+  /**
+   * What the keyword index needed when the pass opened the store (#24), or absent when it was intact.
+   * Reported rather than logged: a repair is a fact about the index a user should see once, and the
+   * keyword index is derived data, so the repair costs a rebuild from chunk text and no embedding.
+   */
+  readonly keywordIndexRepaired?: string;
+  /**
+   * Set when the store was empty although the manifest recorded chunks, so every file was re-indexed.
+   * Absent otherwise. This is the case that would otherwise report "nothing changed" and answer every
+   * search with silence.
+   */
+  readonly storeReset?: string;
 }
 
 function git(root: string, args: readonly string[]): string[] {
@@ -196,6 +208,40 @@ export async function indexWorkspace(
   const seen = new Set(files.map((file) => file.path));
   const removed = Object.keys(manifest.files).filter((path) => !seen.has(path));
 
+  let store: Store | undefined;
+  let dimension = manifest.dimension;
+  // `verifyKeywords` at the writer's open: the indexer is the process that can act on the answer, and
+  // the FTS5 integrity check is what notices damage that leaves the row count unchanged. Measured at
+  // 7.9 ms for 10,000 chunks (`scripts/measure-store-open.mts`).
+  const open = async (known: number): Promise<Store> => {
+    if (store === undefined)
+      store = await openStore(storePath, {
+        dimension: known,
+        verifyKeywords: true,
+      });
+    return store;
+  };
+
+  // A manifest that claims chunks while the store holds none is the one staleness a hash comparison
+  // cannot see: every file matches its recorded hash, so nothing would be re-embedded, and every
+  // search would return nothing while the pass reports "nothing changed". The store is therefore
+  // opened here — before the decision, not only when there is something to write — both to verify its
+  // keyword index (#24) and to answer whether the index it describes still exists.
+  let storeReset: string | undefined;
+  if (manifest.dimension > 0) {
+    const opened = await open(manifest.dimension);
+    const claimed = Object.values(manifest.files).reduce(
+      (total, entry) => total + entry.chunks,
+      0,
+    );
+    if (opened.count() === 0 && claimed > 0) {
+      storeReset = `the store held no chunks while the manifest recorded ${claimed}: every file is being indexed again`;
+      unchanged = 0;
+      changed.length = 0;
+      changed.push(...files);
+    }
+  }
+
   const nextFiles: Record<string, ManifestEntry> = {};
   for (const file of files)
     nextFiles[file.path] = {
@@ -203,14 +249,6 @@ export async function indexWorkspace(
       chunks: 0,
       mtimeMs: file.mtimeMs,
     };
-
-  let store: Store | undefined;
-  let dimension = manifest.dimension;
-  const open = async (known: number): Promise<Store> => {
-    if (store === undefined)
-      store = await openStore(storePath, { dimension: known });
-    return store;
-  };
 
   // Pass 2: chunk the changed files and embed them in bounded passes.
   const passes: Pass[] = [];
@@ -368,6 +406,7 @@ export async function indexWorkspace(
     chunks: chunksWritten,
   });
 
+  const repaired = store?.health().report;
   return {
     filesSeen: files.length,
     filesIndexed: changed.length,
@@ -375,5 +414,7 @@ export async function indexWorkspace(
     filesRemoved,
     chunksWritten,
     requests,
+    ...(repaired === undefined ? {} : { keywordIndexRepaired: repaired }),
+    ...(storeReset === undefined ? {} : { storeReset }),
   };
 }

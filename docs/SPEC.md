@@ -893,6 +893,22 @@ and `scanned` are returned with the result so the cost is visible, and `test/ret
 the ladder: 200 chunks with a scope holding five of them are found in four rungs, the last of which is
 the whole store.
 
+**The keyword index is derived data, verified at open, and rebuilt from the chunk text (#24).** FTS5
+holds its own copy of the text, and `chunks` holds the same text, so a damaged or out-of-step keyword
+index can be rebuilt without touching the embedder. The store records a schema version, compares the
+keyword row count with the chunk count at every open, and runs FTS5's `integrity-check` when asked —
+the only check that notices damage which leaves the row count unchanged. A disagreement rebuilds the
+index in one transaction and reports the sentence a user reads; a schema newer than this build is
+refused by name rather than misread. Measured by `scripts/measure-store-open.mts` and recorded in
+[`bench/README.md`](../bench/README.md): 1.06 ms to open and check 10,000 chunks, 7.89 ms with the
+integrity check, 26 ms to rebuild. That is also why `search_semantic` opens the store per call instead
+of keeping a handle: 0.08% of §6's interactive budget is not worth a lifetime question.
+
+**A manifest that claims chunks while the store holds none is re-indexed, and says so.** Every file
+matches its recorded hash in that state, so a content comparison would do no work and every search
+would return nothing while the pass reported "nothing changed". The indexer now opens the store before
+deciding what to do, which is what makes both this and the keyword check possible.
+
 **Re-decide when a real corpus exceeds ~10⁴ chunks and p95 approaches the interactive budget.** At
 9,359 chunks the exact scan used 1% of it; the number that would change this is p95 in the hundreds of
 milliseconds, and `npm run bench:store` is the command that would show it.

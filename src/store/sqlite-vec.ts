@@ -15,9 +15,13 @@
  *    that joins another table rejects `LIMIT` — *"A LIMIT or 'k = ?' constraint is required"*, which is
  *    the cost §9 recorded. `k = ?` with a join is the form that works, measured. The bench hit the
  *    first of these; the tests hit the second.
- * 3. **A `vec0` row cannot be updated in place.** Replacing a chunk deletes its vector and keyword
+ * 3. **The keyword index is derived, so damage to it is repairable without embeddings.** Its text is in
+ *    `chunks`, so a count mismatch or a failed FTS5 `integrity-check` rebuilds it from the chunk table
+ *    in a transaction and reports what it found (#24). The alternative — refusing to open, or searching
+ *    a partial index — would trade a millisecond for either a dead tool or a silent miss.
+ * 4. **A `vec0` row cannot be updated in place.** Replacing a chunk deletes its vector and keyword
  *    rows and inserts them again, in one transaction, so a crash cannot keep a vector with no text.
- * 4. **An empty FTS5 `MATCH` is a syntax error, not no results.** A query with no word characters
+ * 5. **An empty FTS5 `MATCH` is a syntax error, not no results.** A query with no word characters
  *    returns nothing rather than letting SQLite throw on `''`.
  */
 import { mkdirSync } from "node:fs";
@@ -25,7 +29,13 @@ import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { SQLOutputValue } from "node:sqlite";
 
-import type { ChunkRecord, SearchHit, Store, StoreOptions } from "./index.js";
+import type {
+  ChunkRecord,
+  SearchHit,
+  Store,
+  StoreHealth,
+  StoreOptions,
+} from "./index.js";
 import { StoreError } from "./errors.js";
 
 /** Word characters only, OR-joined: `fts5` treats punctuation as operators. The bench's rule. */
@@ -84,6 +94,9 @@ function normalise(vector: readonly number[], dimension: number): Float32Array {
 function vectorBytes(vector: readonly number[], dimension: number): Uint8Array {
   return new Uint8Array(normalise(vector, dimension).buffer);
 }
+
+/** Bumped when the schema changes in a way an older file cannot be read with. */
+const SCHEMA_VERSION = "2";
 
 export async function openSqliteVecStore(
   path: string,
@@ -167,6 +180,31 @@ export async function openSqliteVecStore(
     );
   }
 
+  // A schema this build does not know is refused rather than guessed at; an older one is upgraded,
+  // because everything added since is derived data and can be rebuilt from the chunk table.
+  const recordedSchema =
+    db.prepare("SELECT value FROM meta WHERE key = 'schema'").get() ??
+    undefined;
+  if (
+    recordedSchema !== undefined &&
+    Number(stringField(recordedSchema, "value")) > Number(SCHEMA_VERSION)
+  ) {
+    db.close();
+    throw new StoreError(
+      "not-a-store",
+      `store schema ${stringField(recordedSchema, "value")} is newer than this build (${SCHEMA_VERSION})`,
+      "upgrade pi-rag, or point index.dir somewhere else — a newer store may hold rows this build would misread",
+    );
+  }
+
+  const countKeyword = db.prepare("SELECT COUNT(*) AS n FROM fts");
+  const insertKeywordAll = db.prepare(
+    "INSERT INTO fts (rowid, text) SELECT id, text FROM chunks",
+  );
+  const recordSchema = db.prepare(
+    "INSERT INTO meta (key, value) VALUES ('schema', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+  );
+
   const selectId = db.prepare("SELECT id FROM chunks WHERE key = ?");
   const insertChunk = db.prepare(
     "INSERT INTO chunks (key, path, start, end, start_line, end_line, text) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -208,6 +246,45 @@ export async function openSqliteVecStore(
     score,
   });
 
+  /**
+   * Verify the keyword index, and rebuild it from the chunk text when it is damaged or out of step.
+   *
+   * The count comparison runs at every open because it is two aggregate queries; the FTS5
+   * `integrity-check` is one pass over the index and is opt-in, with the cost recorded in
+   * `scripts/measure-store-open.mts`. Counts alone cannot see a corrupted posting list, so the
+   * combination is what makes "the keyword leg answers a stale chunk" impossible: either the counts
+   * agree *and* the index verified, or it was rebuilt and the caller is told.
+   */
+  const checkKeywords = (): StoreHealth => {
+    const chunks = numberField(countRows.get() ?? { n: 0 }, "n");
+    const keywordRows = numberField(countKeyword.get() ?? { n: 0 }, "n");
+    let problem: string | undefined;
+    if (keywordRows !== chunks) {
+      problem = `the keyword index held ${keywordRows} rows for ${chunks} chunks`;
+    } else if (options.verifyKeywords === true) {
+      try {
+        db.exec("INSERT INTO fts (fts) VALUES ('integrity-check')");
+      } catch (error) {
+        problem = `the keyword index failed its integrity check (${error instanceof Error ? error.message : String(error)})`;
+      }
+    }
+
+    if (problem === undefined) return { chunks, keywordRows, repaired: false };
+
+    transaction(() => {
+      // A plain DELETE, not FTS5's `delete-all`: that command is only legal for contentless or
+      // external-content tables, and this one stores its own text (the error names it, if tried).
+      db.exec("DELETE FROM fts");
+      insertKeywordAll.run();
+    });
+    return {
+      chunks,
+      keywordRows,
+      repaired: true,
+      report: `${problem}; rebuilt it from the ${chunks} indexed chunk${chunks === 1 ? "" : "s"}, which needs no re-embedding`,
+    };
+  };
+
   const removeRow = (id: number | bigint): void => {
     const rowid = BigInt(id);
     deleteVector.run(rowid);
@@ -225,6 +302,11 @@ export async function openSqliteVecStore(
       throw error;
     }
   };
+
+  // Verified once, here: an index that needs a repair must not answer a search in the meantime, and the
+  // verdict belongs to the open, so a caller can report "the keyword index was rebuilt" exactly once.
+  const health = checkKeywords();
+  recordSchema.run(SCHEMA_VERSION);
 
   return {
     dimension,
@@ -269,6 +351,9 @@ export async function openSqliteVecStore(
         const cosine = 1 - (distance * distance) / 2;
         return hit(row, Math.max(-1, Math.min(1, cosine)));
       });
+    },
+    health(): StoreHealth {
+      return health;
     },
     keywordSearch(query: string, k: number): SearchHit[] {
       if (k < 1) return [];

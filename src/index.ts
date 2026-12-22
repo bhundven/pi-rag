@@ -108,5 +108,6 @@ export {
   type SearchHit,
   type Store,
   type StoreErrorCode,
+  type StoreHealth,
   type StoreOptions,
 } from "./store/index.js";

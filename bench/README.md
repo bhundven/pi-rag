@@ -270,6 +270,32 @@ run with no hardware load behind it is a smoke test, not a measurement (`test/e2
 and the two runtimes hold separate builds of the same image, so a number has to name which produced
 it. The numbers above came from podman: `gpu: mean 96%, max 98%, 1689 samples`.
 
+## The store's open, verify and repair cost (#24)
+
+Measured here rather than in `docs/SPEC.md` for the reason this file exists: these numbers move with
+the corpus, and a number that moves must not sit in prose. `scripts/measure-store-open.mts` produces
+them; median of five runs, synthetic vectors, no embedding endpoint.
+
+| what | 500 chunks | 10,000 chunks |
+|---|---|---|
+| open + schema + row-count check | 0.49 ms | 1.15 ms |
+| reopen, row-count check only | 0.46 ms | 1.06 ms |
+| reopen with `verifyKeywords` (FTS5 `integrity-check`) | 0.83 ms | 7.89 ms |
+| repair: rebuild the keyword index from chunk text | 1.78 ms | 26.01 ms |
+
+The two decisions they settle:
+
+- **`search_semantic` opens the store per call and does not cache a handle.** §6's interactive budget
+  is 1,348 ms; the open is 1.06 ms at 10,000 chunks, which is 0.08% of it. A session-long handle would
+  buy nothing measurable and cost a lifetime question (a rebuild replaces the file under the handle).
+- **The indexer verifies the keyword index at its open**, because 7.9 ms against a pass that spends
+  seconds in the embedder is noise, and the FTS5 integrity check is the only thing that notices damage
+  which leaves the row count unchanged. `search_semantic` will pass the same option when the keyword
+  leg lands (#25); today it is the writer's job, since the writer is what can rebuild.
+
+A repair is a **rebuild from `chunks.text`**, so it needs no embedding: 26 ms at 10,000 chunks against
+a re-index that would re-embed the whole corpus.
+
 ## Profiles and platforms
 
 Thresholds in the golden set are **host-profile** numbers: a run against the stub embedder carries

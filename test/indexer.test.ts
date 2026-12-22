@@ -158,6 +158,58 @@ describe("the indexer", () => {
     expect(() => statSync(join(root, ".pi", "pi-rag", "store.db"))).toThrow();
   });
 
+  it("re-indexes everything when the store is empty but the manifest claims chunks", async () => {
+    // The staleness a hash comparison cannot see: every file matches its recorded hash, so nothing
+    // would be re-embedded, and every search would answer with silence while the pass said "unchanged".
+    write("src/a.ts", "export const alpha = 1;\n");
+    stage("src/a.ts");
+    const first = await indexWorkspace(options());
+    expect(first.filesIndexed).toBe(1);
+    expect(first.storeReset).toBeUndefined();
+
+    rmSync(join(root, ".pi", "pi-rag", "store.db"));
+
+    const again = await indexWorkspace(options());
+    expect(again.storeReset).toContain("held no chunks");
+    expect(again.storeReset).toContain("indexed again");
+    expect(again.filesIndexed).toBe(1);
+
+    const store = await openIndex();
+    expect(store.keywordSearch("alpha", 5).map((hit) => hit.path)).toEqual([
+      "src/a.ts",
+    ]);
+    store.close();
+  });
+
+  it("repairs a keyword index the store finds damaged, and says so in the report", async () => {
+    write("src/a.ts", "export const alpha = 1;\n");
+    write("src/b.ts", "export const beta = 2;\n");
+    stage("src/a.ts", "src/b.ts");
+    await indexWorkspace(options());
+
+    // The keyword index loses a row while the chunks stay: the writer's open is where it is noticed,
+    // and the repair is a rebuild from chunk text — no embedding, and the report names it.
+    const { DatabaseSync } = await import("node:sqlite");
+    const db = new DatabaseSync(join(root, ".pi", "pi-rag", "store.db"), {
+      allowExtension: true,
+    });
+    db.exec("DELETE FROM fts WHERE rowid = (SELECT MIN(rowid) FROM fts)");
+    db.close();
+
+    const report = await indexWorkspace(options());
+    expect(report.keywordIndexRepaired).toContain("held 1 rows for 2 chunks");
+    expect(report.filesIndexed).toBe(0);
+
+    const store = await openIndex();
+    expect(store.keywordSearch("alpha", 5).map((hit) => hit.path)).toEqual([
+      "src/a.ts",
+    ]);
+    expect(store.keywordSearch("beta", 5).map((hit) => hit.path)).toEqual([
+      "src/b.ts",
+    ]);
+    store.close();
+  });
+
   it("does no work when nothing changed, by content hash", async () => {
     write("src/a.ts", "export const alpha = 1;\n");
     stage("src/a.ts");
