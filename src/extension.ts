@@ -27,6 +27,7 @@ import { Type } from "typebox";
 import { DEFAULT_K, MAX_K, semanticSearch } from "./search/semantic.js";
 import { fileSkeleton, MAX_DEPTH } from "./skeleton/index.js";
 import { findUsages } from "./usages/index.js";
+import { wikiGraph, wikiLint } from "./wiki/index.js";
 
 const PARAMETERS = Type.Object({
   query: Type.String({
@@ -186,8 +187,64 @@ export const findUsagesTool: ToolDefinition<typeof USAGE_PARAMETERS> = {
   },
 };
 
+const NO_PARAMETERS = Type.Object({});
+
+export const wikiGraphTool: ToolDefinition<typeof NO_PARAMETERS> = {
+  name: "wiki_graph",
+  label: "Wiki graph",
+  description: [
+    "Show the project wiki as a graph: every page with its title, how many pages link to it, how many it links to, and whether the catalogue reaches it.",
+    "Use it to find the page worth reading, and to see which pages nothing points at.",
+    "It reads only, and needs no index and no endpoint.",
+  ].join(" "),
+  promptSnippet:
+    "Wiki pages with title, inbound and outbound links, and whether index.md catalogs each",
+  promptGuidelines: [
+    "Use wiki_graph to find the wiki page worth reading before opening pages one by one.",
+    "wiki_graph reports a page as not catalogued when nothing links to it and the catalogue cannot reach it — treat those pages as suspect.",
+    "wiki_graph reads wiki/ in this workspace; when it reports no wiki, there is nothing to read rather than a failure.",
+  ],
+  parameters: NO_PARAMETERS,
+  execute: async (_toolCallId, _params, _signal, _onUpdate, ctx) => {
+    const answer = wikiGraph({ root: ctx.cwd });
+    return {
+      content: [...answer.content],
+      details: answer.details,
+      isError: answer.isError,
+    };
+  },
+};
+
+export const wikiLintTool: ToolDefinition<typeof NO_PARAMETERS> = {
+  name: "wiki_lint",
+  label: "Wiki lint",
+  description: [
+    "Check the project wiki: orphan pages, dangling links, pages the catalogue does not reach, frontmatter problems, and pages whose cited source changed after the page was reviewed.",
+    "It names the page and the specific problem, and it never edits anything.",
+    "Sources that are URLs cannot be compared with a commit, so they are listed as unverified instead of passing silently.",
+  ].join(" "),
+  promptSnippet:
+    "Wiki problems: orphans, dangling links, uncatalogued pages, frontmatter, stale citations",
+  promptGuidelines: [
+    "Run wiki_lint after adding or editing a wiki page, before committing: it is cheaper than remembering which pages cite what.",
+    "wiki_lint reports a page as stale when a cited source changed after the page's reviewed date; re-read that page or update the date rather than assuming the page is still true.",
+    "wiki_lint lists URL sources as unverified — that is not a problem to fix, it is what could not be checked.",
+  ],
+  parameters: NO_PARAMETERS,
+  execute: async (_toolCallId, _params, _signal, _onUpdate, ctx) => {
+    const answer = wikiLint({ root: ctx.cwd });
+    return {
+      content: [...answer.content],
+      details: answer.details,
+      isError: answer.isError,
+    };
+  },
+};
+
 export default function piRag(pi: ExtensionAPI): void {
   pi.registerTool(searchSemanticTool);
   pi.registerTool(getFileSkeletonTool);
   pi.registerTool(findUsagesTool);
+  pi.registerTool(wikiGraphTool);
+  pi.registerTool(wikiLintTool);
 }

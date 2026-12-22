@@ -4,6 +4,8 @@ import {
   findUsagesTool,
   getFileSkeletonTool,
   searchSemanticTool,
+  wikiGraphTool,
+  wikiLintTool,
 } from "../src/extension.js";
 
 /**
@@ -130,5 +132,33 @@ describe("the find_usages tool definition", () => {
 
   it("has an execute the registration can hand to pi", () => {
     expect(typeof findUsagesTool.execute).toBe("function");
+  });
+});
+
+describe("the wiki tools", () => {
+  it("take no arguments, because the wiki directory is derived", () => {
+    for (const tool of [wikiGraphTool, wikiLintTool]) {
+      expect(Object.keys(tool.parameters.properties)).toEqual([]);
+      expect(tool.parameters.required ?? []).toEqual([]);
+    }
+  });
+
+  it("read only, and say what each reports", () => {
+    expect(wikiGraphTool.name).toBe("wiki_graph");
+    expect(wikiLintTool.name).toBe("wiki_lint");
+    expect(wikiGraphTool.description).toContain(
+      "whether the catalogue reaches it",
+    );
+    expect(wikiLintTool.description).toContain("never edits");
+    // The check the issue exists for has to be in the model's reading, not only in the code.
+    expect(wikiLintTool.description).toContain(
+      "changed after the page was reviewed",
+    );
+  });
+
+  it("carry guidelines that name the tool they belong to", () => {
+    for (const tool of [wikiGraphTool, wikiLintTool])
+      for (const line of tool.promptGuidelines ?? [])
+        expect(line).toContain(tool.name);
   });
 });
